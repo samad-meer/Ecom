@@ -1,9 +1,12 @@
-import requests
 import json
 
 def send_push_notification(token, title, body, data=None):
     if not token:
         return
+
+    # Imported here rather than at the top: this module loads at server
+    # start-up (orders.signals), and `requests` adds to every cold start.
+    import requests
 
     url = "https://exp.host/--/api/v2/push/send"
     headers = {

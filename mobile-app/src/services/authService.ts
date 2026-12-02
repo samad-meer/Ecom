@@ -1,5 +1,75 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../constants/config';
+import { noteServedFromCache, noteServedFromNetwork, readCached, saveCached } from '../offline/cache';
+import { isNetworkError, isOnline, RequestTimeout } from '../offline/network';
+
+/**
+ * fetch that gives up after `timeoutMs`. React Native's own fetch never does:
+ * on a weak signal a request can hang for minutes with the screen spinning.
+ */
+export const fetchWithDeadline = async (url: string, init: RequestInit, timeoutMs: number) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  // A caller's own signal still cancels the request.
+  const outer = init.signal;
+  if (outer?.aborted) controller.abort();
+  else outer?.addEventListener?.('abort', () => controller.abort());
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error: any) {
+    if (error?.name === 'AbortError') throw new RequestTimeout();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** With a saved copy to fall back on, there is no point waiting long. */
+const READ_TIMEOUT_WITH_COPY_MS = 12000;
+const READ_TIMEOUT_MS = 25000;
+const WRITE_TIMEOUT_MS = 30000;
+
+const fromCopy = (entry: { body: string; savedAt: number }) => {
+  noteServedFromCache(entry.savedAt);
+  return new Response(entry.body, {
+    status: 200,
+    headers: { 'Content-Type': 'application/json', 'X-Saved-Copy': String(entry.savedAt) },
+  });
+};
+
+/**
+ * A GET that keeps its last good answer on the phone (see offline/cache.ts).
+ *
+ *   - Offline with a saved copy: the copy, at once, without trying the network.
+ *   - Online: the server's answer, saved for next time. If the server cannot
+ *     be reached, times out, or fails with a 5xx, the saved copy instead.
+ *   - No saved copy: exactly what the server (or the network) said.
+ *
+ * `send` makes the actual request and must honour the timeout it is given.
+ */
+export const readThroughCache = async (
+  url: string,
+  send: (timeoutMs: number) => Promise<Response>,
+): Promise<Response> => {
+  const copy = readCached(url);
+  if (copy && !isOnline()) return fromCopy(copy);
+  let res: Response;
+  try {
+    res = await send(copy ? READ_TIMEOUT_WITH_COPY_MS : READ_TIMEOUT_MS);
+  } catch (error) {
+    if (copy && isNetworkError(error)) return fromCopy(copy);
+    throw error;
+  }
+  if (res.status >= 500 && copy) return fromCopy(copy);
+  if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return res;
+
+  // Read once and hand back a fresh Response, so the body can be both saved
+  // here and read by the caller.
+  const text = await res.text();
+  saveCached(url, text);
+  noteServedFromNetwork();
+  return new Response(text, { status: res.status, statusText: res.statusText, headers: res.headers });
+};
 
 const fetchWithTimeout = async (url: string, options: RequestInit, timeout = 30000) => {
   const controller = new AbortController();
@@ -63,11 +133,11 @@ const doRefresh = async (): Promise<string | null> => {
   const refresh = await AsyncStorage.getItem(REFRESH_KEY);
   if (!refresh) return null;
   try {
-    const res = await fetch(`${API_URL}/auth/token/refresh/`, {
+    const res = await fetchWithDeadline(`${API_URL}/auth/token/refresh/`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh }),
-    });
+    }, 20000);
     if (!res.ok) {
       // Refresh token expired/blacklisted → end the session.
       await AsyncStorage.multiRemove([ACCESS_KEY, REFRESH_KEY]);
@@ -103,12 +173,26 @@ export const refreshAccessToken = (): Promise<string | null> => {
  * though its own expiry has not passed (the signing key changed, or it was
  * revoked), and the screens then all fail at once. So a 401 refreshes the
  * token and tries once more before giving up.
+ *
+ * Reads (GET) also go through the phone's saved copies, so they still answer
+ * offline; see readThroughCache.
  */
-export const authedFetch = async (url: string, init: RequestInit = {}): Promise<Response> => {
-  const send = (token: string | null) => fetch(url, {
+export const authedFetch = async (
+  url: string,
+  init: RequestInit = {},
+  timeoutMs?: number,
+): Promise<Response> => {
+  const method = (init.method || 'GET').toUpperCase();
+  if (method !== 'GET') return sendAuthed(url, init, timeoutMs ?? WRITE_TIMEOUT_MS);
+  if (timeoutMs) return readThroughCache(url, () => sendAuthed(url, init, timeoutMs));
+  return readThroughCache(url, (t) => sendAuthed(url, init, t));
+};
+
+const sendAuthed = async (url: string, init: RequestInit, timeoutMs: number): Promise<Response> => {
+  const send = (token: string | null) => fetchWithDeadline(url, {
     ...init,
     headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` },
-  });
+  }, timeoutMs);
   let token = await getAuthToken();
   let res = await send(token);
   if (res.status === 401) {

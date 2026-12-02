@@ -27,15 +27,19 @@ export function AddRiderModal({ open, onClose, onCreated }: AddRiderModalProps) 
     phone_number: "",
     vehicle_type: "",
     vehicle_number: "",
+    can_print_receipt: false,
+    can_share_receipt: false,
+    can_view_customer_history: true,
   });
 
-  const set = (key: keyof typeof form, value: string) =>
+  const set = (key: keyof typeof form, value: string | boolean) =>
     setForm((p) => ({ ...p, [key]: value }));
 
   const reset = () => {
     setForm({
       username: "", email: "", password: "", confirm: "",
       first_name: "", last_name: "", phone_number: "", vehicle_type: "", vehicle_number: "",
+      can_print_receipt: false, can_share_receipt: false, can_view_customer_history: true,
     });
     setError("");
   };
@@ -57,6 +61,9 @@ export function AddRiderModal({ open, onClose, onCreated }: AddRiderModalProps) 
         phone_number: form.phone_number || undefined,
         vehicle_type: form.vehicle_type || undefined,
         vehicle_number: form.vehicle_number || undefined,
+        can_print_receipt: Boolean(form.can_print_receipt),
+        can_share_receipt: Boolean(form.can_share_receipt),
+        can_view_customer_history: form.can_view_customer_history ?? true,
       });
       notify("Delivery boy registered successfully.");
       onCreated();
@@ -91,6 +98,47 @@ export function AddRiderModal({ open, onClose, onCreated }: AddRiderModalProps) 
         <div className="grid grid-cols-2 gap-3">
           <Input label="Vehicle type" placeholder="Bike, Motorcycle…" value={form.vehicle_type} onChange={(e) => set("vehicle_type", e.target.value)} icon={<Truck size={15} />} />
           <Input label="Vehicle number" placeholder="ABC-1234" value={form.vehicle_number} onChange={(e) => set("vehicle_number", e.target.value)} icon={<Hash size={15} />} />
+        </div>
+
+        {/* Dynamic receipt permissions */}
+        <p className="text-xs font-semibold uppercase tracking-wide text-mist/40">Receipt permissions</p>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <label className="flex items-center gap-3 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+            <input
+              type="checkbox"
+              checked={Boolean(form.can_print_receipt)}
+              onChange={(e) => set("can_print_receipt", e.target.checked)}
+              className="h-4 w-4 accent-wave"
+            />
+            <div>
+              <p className="text-sm font-medium text-mist">Print Receipt</p>
+              <p className="text-xs text-mist/50">Allow rider to print order receipts</p>
+            </div>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+            <input
+              type="checkbox"
+              checked={Boolean(form.can_share_receipt)}
+              onChange={(e) => set("can_share_receipt", e.target.checked)}
+              className="h-4 w-4 accent-wave"
+            />
+            <div>
+              <p className="text-sm font-medium text-mist">Share Receipt</p>
+              <p className="text-xs text-mist/50">Allow rider to share receipts with customer</p>
+            </div>
+          </label>
+          <label className="flex items-center gap-3 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-3 sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={form.can_view_customer_history ?? true}
+              onChange={(e) => set("can_view_customer_history", e.target.checked)}
+              className="h-4 w-4 accent-wave"
+            />
+            <div>
+              <p className="text-sm font-medium text-mist">Customer History &amp; Previous Balance</p>
+              <p className="text-xs text-mist/50">Allow rider to see and tell customer remaining previous balance and recent orders</p>
+            </div>
+          </label>
         </div>
 
         {error && <p className="text-sm text-rose-300">{error}</p>}

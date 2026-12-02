@@ -15,7 +15,12 @@ from .models import (
     RiderLocation, RiderLocationPing, TrackingSettings,
 )
 from activities.service import log_data_issue
-from .permissions import user_can_override_discount
+from .permissions import (
+    user_can_override_discount,
+    user_can_print_receipt,
+    user_can_share_receipt,
+    user_can_view_customer_history,
+)
 from .phone import duplicate_phone_error, normalize_phone
 
 
@@ -552,6 +557,8 @@ class StaffProfileSerializer(serializers.ModelSerializer):
             'phone_number', 'address', 'is_available',
             # Rider-specific
             'is_rider', 'vehicle_type', 'vehicle_number',
+            # Dynamic receipt & customer history permissions
+            'can_print_receipt', 'can_share_receipt', 'can_view_customer_history',
             # HR fields
             'employee_id', 'cnic_number', 'date_of_birth', 'age', 'date_of_joining',
             'working_status', 'emergency_contact', 'department', 'designation',
@@ -573,14 +580,22 @@ class StaffProfileSerializer(serializers.ModelSerializer):
     def get_age(self, obj):
         return obj.age
 
+    # The staff list annotates both counts (AdminStaffListCreateView); a single
+    # profile serialized elsewhere falls back to counting.
     def get_total_deliveries(self, obj):
         if not obj.is_rider:
             return None
+        counted = getattr(obj, 'total_deliveries_count', None)
+        if counted is not None:
+            return counted
         return obj.assigned_orders.exclude(status='Cancelled').count()
 
     def get_delivered_count(self, obj):
         if not obj.is_rider:
             return None
+        counted = getattr(obj, 'delivered_orders_count', None)
+        if counted is not None:
+            return counted
         return obj.assigned_orders.filter(status='Delivered').count()
 
     def _abs_url(self, request, field_value):
@@ -615,6 +630,10 @@ class CreateStaffSerializer(serializers.Serializer):
     is_rider = serializers.BooleanField(required=False, default=False)
     vehicle_type = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
     vehicle_number = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
+    # Dynamic receipt & customer history permissions
+    can_print_receipt = serializers.BooleanField(required=False, default=False)
+    can_share_receipt = serializers.BooleanField(required=False, default=False)
+    can_view_customer_history = serializers.BooleanField(required=False, default=True)
     # HR
     employee_id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
     cnic_number = serializers.CharField(required=False, allow_blank=True, allow_null=True, default=None)
@@ -643,7 +662,9 @@ class CreateStaffSerializer(serializers.Serializer):
     def create(self, validated_data):
         is_rider = validated_data.pop('is_rider', False)
         profile_fields = [
-            'phone_number', 'vehicle_type', 'vehicle_number', 'employee_id', 'cnic_number',
+            'phone_number', 'vehicle_type', 'vehicle_number',
+            'can_print_receipt', 'can_share_receipt', 'can_view_customer_history',
+            'employee_id', 'cnic_number',
             'date_of_birth', 'date_of_joining', 'working_status', 'emergency_contact',
             'department', 'designation', 'salary', 'remarks', 'address',
         ]
@@ -685,6 +706,10 @@ class UpdateStaffSerializer(serializers.Serializer):
     is_available = serializers.BooleanField(required=False)
     vehicle_type = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     vehicle_number = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    # Dynamic receipt & customer history permissions
+    can_print_receipt = serializers.BooleanField(required=False)
+    can_share_receipt = serializers.BooleanField(required=False)
+    can_view_customer_history = serializers.BooleanField(required=False)
     # HR
     employee_id = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     cnic_number = serializers.CharField(required=False, allow_blank=True, allow_null=True)
@@ -761,6 +786,9 @@ class UserSerializer(serializers.ModelSerializer):
     is_staff = serializers.BooleanField(read_only=True)
     can_manage_plant = serializers.SerializerMethodField()
     can_override_discount = serializers.SerializerMethodField()
+    can_print_receipt = serializers.SerializerMethodField()
+    can_share_receipt = serializers.SerializerMethodField()
+    can_view_customer_history = serializers.SerializerMethodField()
     # Staff / rider HR fields (null for customers)
     employee_id = serializers.CharField(source='profile.employee_id', read_only=True)
     designation = serializers.CharField(source='profile.designation', read_only=True)
@@ -783,6 +811,7 @@ class UserSerializer(serializers.ModelSerializer):
             'customer_latitude', 'customer_longitude', 'is_available',
             'vehicle_type', 'vehicle_number', 'account_balance',
             'is_staff', 'can_manage_plant', 'can_override_discount',
+            'can_print_receipt', 'can_share_receipt', 'can_view_customer_history',
             'employee_id', 'designation', 'department', 'emergency_contact',
             'cnic_number', 'date_of_birth', 'date_of_joining', 'salary', 'remarks',
         )
@@ -798,6 +827,15 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_can_override_discount(self, obj):
         return user_can_override_discount(obj)
+
+    def get_can_print_receipt(self, obj):
+        return user_can_print_receipt(obj)
+
+    def get_can_share_receipt(self, obj):
+        return user_can_share_receipt(obj)
+
+    def get_can_view_customer_history(self, obj):
+        return user_can_view_customer_history(obj)
 
 
 # ── Rider location tracking ──────────────────────────────────────────────────

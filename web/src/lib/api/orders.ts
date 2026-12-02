@@ -1,4 +1,6 @@
-import { apiFetch, unwrapList } from "./client";
+import { apiFetch, apiShare, unwrapList } from "./client";
+import { API_URL } from "../constants";
+import { freshAccessToken, ApiError } from "./client";
 import type {
   AdminDeliveryStatus,
   AdminOrder,
@@ -62,6 +64,38 @@ export const ordersApi = {
       `/orders/admin/${buildAdminQuery(filters)}`,
       { auth: true }
     ).then(unwrapList);
+  },
+
+  staffList(filters: AdminOrderFilters = {}): Promise<AdminOrder[]> {
+    return apiFetch<AdminOrder[] | Paginated<AdminOrder>>(
+      `/orders/staff/orders/${buildAdminQuery(filters)}`,
+      { auth: true }
+    ).then(unwrapList);
+  },
+
+  async verifyReceiptAccess(orderId: number, action: "print" | "share"): Promise<Blob> {
+    const headers: Record<string, string> = {};
+    const token = await freshAccessToken();
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    const res = await fetch(`${API_URL}/orders/${orderId}/receipt/?action=${action}`, { headers });
+    if (!res.ok) {
+      let detail = "Receipt permission denied";
+      try {
+        const data = await res.json();
+        if (data?.detail) detail = data.detail;
+      } catch { /* ignore */ }
+      throw new ApiError(detail, res.status);
+    }
+    return res.blob();
+  },
+
+  shareReceiptPdf(orderId: number, customerName?: string) {
+    return apiShare(
+      `/orders/${orderId}/receipt/?action=share`,
+      `receipt-order-${orderId}.pdf`,
+      `Receipt — Order #${orderId}`,
+      customerName ? `Order receipt for ${customerName} (Order #${orderId}).` : `Order #${orderId} receipt.`
+    );
   },
 
   adminUpdate(id: number, data: AdminOrderUpdatePayload): Promise<AdminOrder> {
@@ -187,6 +221,7 @@ export interface DeliverySettings {
   id?: number;
   rider_can_call: boolean;
   rider_can_whatsapp: boolean;
+  rider_can_view_customer_history?: boolean;
   delivery_confirmation_note?: string;
   updated_at?: string;
 }

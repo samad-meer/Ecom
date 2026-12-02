@@ -40,3 +40,27 @@ Options -MultiViews
 
 # Genuine unknown routes get the page Next exports for them.
 ErrorDocument 404 /404.html
+
+# ---------------------------------------------------------------------------
+# Browser caching.
+#
+# Without these headers the browser asked the server about every script and
+# stylesheet again on every visit, one round trip each.
+#
+# Every .js/.css/font file in this export lives under /_next/static/ and has a
+# content hash in its name, so a new build gives it a new name: it is safe to
+# keep for a year without asking. HTML and the .txt page data are NOT hashed,
+# so they are always checked (a quick 304 when unchanged), which is what lets
+# a new deploy show up at once.
+# ---------------------------------------------------------------------------
+<IfModule mod_headers.c>
+  <FilesMatch "\.(js|css|woff2?|ttf|otf)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.(html|txt|json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "\.(png|jpe?g|gif|svg|webp|ico)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+</IfModule>

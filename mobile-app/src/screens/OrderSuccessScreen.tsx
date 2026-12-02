@@ -24,7 +24,7 @@ export const OrderSuccessScreen: React.FC<Props> = ({ route, navigation }) => {
   // paymentMethod was already being passed in and then ignored — the row said
   // "Cash on Delivery" no matter what was actually chosen. Unknown values fall
   // through to the server's own wording rather than being mislabelled as cash.
-  const { orderId, total, paymentMethod } = route.params;
+  const { orderId, total, paymentMethod, queued } = route.params;
   const { orderSuccessMessage } = useBrand();
   const paymentLabel = PAYMENT_LABELS[paymentMethod] ?? paymentMethod ?? 'COD';
 
@@ -32,24 +32,30 @@ export const OrderSuccessScreen: React.FC<Props> = ({ route, navigation }) => {
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.iconContainer}>
-          <Ionicons name="checkmark-circle" size={80} color={colors.success} />
+          <Ionicons
+            name={queued ? 'cloud-upload' : 'checkmark-circle'}
+            size={80}
+            color={queued ? colors.primary : colors.success}
+          />
         </View>
 
-        <Text style={styles.title}>Order Placed!</Text>
+        <Text style={styles.title}>{queued ? 'Order Saved' : 'Order Placed!'}</Text>
         <Text style={styles.subtitle}>
-          {orderSuccessMessage || DEFAULT_ORDER_SUCCESS_MESSAGE}
+          {queued
+            ? 'You are offline, so your order is saved on this phone. It will be sent automatically as soon as you are back online. Keep the app installed until then.'
+            : orderSuccessMessage || DEFAULT_ORDER_SUCCESS_MESSAGE}
         </Text>
 
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.label}>Order ID</Text>
-            <Text style={styles.value}>#{orderId}</Text>
+            <Text style={styles.value}>{orderId != null ? `#${orderId}` : 'Waiting to send'}</Text>
           </View>
           <View style={styles.divider} />
           <View style={styles.row}>
             <Text style={styles.label}>Total Amount</Text>
             <Text style={[styles.value, styles.totalValue]}>
-              PKR {total.toFixed(2)}
+              PKR {Number(total ?? 0).toFixed(2)}
             </Text>
           </View>
           <View style={styles.divider} />

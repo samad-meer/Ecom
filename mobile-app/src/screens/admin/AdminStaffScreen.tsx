@@ -142,6 +142,19 @@ function StaffPills({ staff, workStatus, accountActive }: {
           ? <StatusPill label="Available" tone="success" icon="radio-button-on" />
           : <StatusPill label="Unavailable" tone="neutral" icon="radio-button-off" />
       )}
+      {staff.can_print_receipt && (
+        <StatusPill label="Print Receipt" tone="info" icon="print-outline" />
+      )}
+      {staff.can_share_receipt && (
+        <StatusPill label="Share Receipt" tone="success" icon="share-social-outline" />
+      )}
+      {staff.can_view_customer_history === false ? (
+        <StatusPill label="History Hidden" tone="danger" icon="eye-off-outline" />
+      ) : (
+        staff.is_rider && (
+          <StatusPill label="History & Balance" tone="primary" icon="time-outline" />
+        )
+      )}
       {!accountActive && <StatusPill label="Account disabled" tone="danger" icon="lock-closed-outline" />}
     </>
   );
@@ -283,6 +296,8 @@ const STATUSES = ['Active', 'Inactive', 'On Leave', 'Resigned', 'Terminated'];
 const EMPTY_FORM = {
   first_name: '', last_name: '', username: '', phone_number: '',
   password: '', is_rider: false,
+  can_print_receipt: false, can_share_receipt: false,
+  can_view_customer_history: true,
   vehicle_type: '', vehicle_number: '',
   department: '', designation: '',
   working_status: 'Active',
@@ -315,6 +330,9 @@ function AddStaffModal({
         last_name: form.last_name.trim() || undefined,
         phone_number: form.phone_number.trim() || undefined,
         is_rider: form.is_rider,
+        can_print_receipt: form.can_print_receipt,
+        can_share_receipt: form.can_share_receipt,
+        can_view_customer_history: form.can_view_customer_history,
         vehicle_type: form.is_rider ? (form.vehicle_type.trim() || undefined) : undefined,
         vehicle_number: form.is_rider ? (form.vehicle_number.trim() || undefined) : undefined,
         department: form.department.trim() || undefined,
@@ -415,6 +433,46 @@ function AddStaffModal({
               </View>
             )}
 
+            {/* Receipt permissions */}
+            <View style={addModal.toggle}>
+              <View style={{ flex: 1 }}>
+                <Text style={addModal.toggleLabel}>Can Print Receipt</Text>
+                <Text style={addModal.toggleSub}>Allow printing customer order receipts</Text>
+              </View>
+              <Switch
+                value={form.can_print_receipt}
+                onValueChange={v => set('can_print_receipt')(v)}
+                trackColor={{ false: colors.line, true: colors.primary + '40' }}
+                thumbColor={form.can_print_receipt ? colors.primary : colors.muted}
+              />
+            </View>
+
+            <View style={addModal.toggle}>
+              <View style={{ flex: 1 }}>
+                <Text style={addModal.toggleLabel}>Can Share Receipt</Text>
+                <Text style={addModal.toggleSub}>Allow sharing receipts with customers</Text>
+              </View>
+              <Switch
+                value={form.can_share_receipt}
+                onValueChange={v => set('can_share_receipt')(v)}
+                trackColor={{ false: colors.line, true: colors.success + '40' }}
+                thumbColor={form.can_share_receipt ? colors.success : colors.muted}
+              />
+            </View>
+
+            <View style={addModal.toggle}>
+              <View style={{ flex: 1 }}>
+                <Text style={addModal.toggleLabel}>Customer History &amp; Balance</Text>
+                <Text style={addModal.toggleSub}>Allow viewing &amp; telling remaining balance and past orders</Text>
+              </View>
+              <Switch
+                value={form.can_view_customer_history}
+                onValueChange={v => set('can_view_customer_history')(v)}
+                trackColor={{ false: colors.line, true: colors.primary + '40' }}
+                thumbColor={form.can_view_customer_history ? colors.primary : colors.muted}
+              />
+            </View>
+
             <Text style={addModal.label}>Password <Text style={addModal.required}>*</Text></Text>
             <View style={addModal.passwordRow}>
               <TextInput
@@ -474,6 +532,9 @@ function StaffDetailModal({
   const [workStatus, setWorkStatus] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [isRider, setIsRider] = useState(false);
+  const [canPrintReceipt, setCanPrintReceipt] = useState(false);
+  const [canShareReceipt, setCanShareReceipt] = useState(false);
+  const [canViewHistory, setCanViewHistory] = useState(true);
   const [vehicleType, setVehicleType] = useState('');
   const [vehicleNumber, setVehicleNumber] = useState('');
   const [saving, setSaving] = useState(false);
@@ -493,6 +554,9 @@ function StaffDetailModal({
       setWorkStatus(staff.working_status);
       setIsActive(staff.is_active);
       setIsRider(staff.is_rider);
+      setCanPrintReceipt(!!staff.can_print_receipt);
+      setCanShareReceipt(!!staff.can_share_receipt);
+      setCanViewHistory(staff.can_view_customer_history ?? true);
       setVehicleType(staff.vehicle_type || '');
       setVehicleNumber(staff.vehicle_number || '');
       setNewPw('');
@@ -516,6 +580,9 @@ function StaffDetailModal({
         working_status: workStatus,
         is_active: isActive,
         is_rider: isRider,
+        can_print_receipt: canPrintReceipt,
+        can_share_receipt: canShareReceipt,
+        can_view_customer_history: canViewHistory,
         vehicle_type: isRider ? (vehicleType.trim() || undefined) : undefined,
         vehicle_number: isRider ? (vehicleNumber.trim() || undefined) : undefined,
       });
@@ -714,6 +781,48 @@ function StaffDetailModal({
                   </View>
                 </View>
               )}
+
+              {/* Receipt permissions */}
+              <View style={[detailModal.toggle, { marginTop: 12 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={detailModal.toggleLabel}>Can Print Receipt</Text>
+                  <Text style={detailModal.toggleSub}>Allow printing order and payment receipts</Text>
+                </View>
+                <Switch
+                  value={canPrintReceipt}
+                  onValueChange={setCanPrintReceipt}
+                  trackColor={{ false: colors.line, true: colors.primary + '40' }}
+                  thumbColor={canPrintReceipt ? colors.primary : colors.muted}
+                />
+              </View>
+
+              <View style={[detailModal.toggle, { marginTop: 8 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={detailModal.toggleLabel}>Can Share Receipt</Text>
+                  <Text style={detailModal.toggleSub}>Allow sharing receipts with customers</Text>
+                </View>
+                <Switch
+                  value={canShareReceipt}
+                  onValueChange={setCanShareReceipt}
+                  trackColor={{ false: colors.line, true: colors.success + '40' }}
+                  thumbColor={canShareReceipt ? colors.success : colors.muted}
+                />
+              </View>
+
+              <View style={[detailModal.toggle, { marginTop: 8 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={detailModal.toggleLabel}>Customer History &amp; Balance</Text>
+                  <Text style={detailModal.toggleSub}>
+                    Allow viewing &amp; telling customer remaining balance and orders (also uses global Settings toggle)
+                  </Text>
+                </View>
+                <Switch
+                  value={canViewHistory}
+                  onValueChange={setCanViewHistory}
+                  trackColor={{ false: colors.line, true: colors.primary + '40' }}
+                  thumbColor={canViewHistory ? colors.primary : colors.muted}
+                />
+              </View>
             </View>
 
             <TouchableOpacity

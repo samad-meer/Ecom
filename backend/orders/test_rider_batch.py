@@ -248,6 +248,9 @@ class RiderCustomerCardTests(RiderBatchTestMixin, TestCase):
         """The card lookups are batched — dozens of orders must not mean
         dozens of queries."""
         self.client.force_authenticate(self.rider)
+        # The first read of the delivery settings creates their row (three
+        # one-off queries); do that before counting.
+        self.client.get(RIDER_ORDERS_URL)
         with CaptureQueriesContext(connection) as small:
             self.client.get(RIDER_ORDERS_URL)
 

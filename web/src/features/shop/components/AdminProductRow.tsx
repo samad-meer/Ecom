@@ -60,6 +60,9 @@ export function AdminProductRow({
     }
   };
 
+  // The file behind the link can be missing on the server; show the icon then.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
+
   return (
     <tr
       className={cn(
@@ -72,12 +75,13 @@ export function AdminProductRow({
       {/* Image */}
       <td className="px-3 py-2.5">
         <div className="h-10 w-10 overflow-hidden rounded-lg border border-white/10 bg-white/5 flex items-center justify-center">
-          {product.image ? (
+          {product.image && product.image !== failedImage ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={product.image}
               alt={product.name}
               className="h-full w-full object-cover"
+              onError={() => setFailedImage(product.image)}
             />
           ) : (
             <ImageIcon size={16} className="text-mist/20" />

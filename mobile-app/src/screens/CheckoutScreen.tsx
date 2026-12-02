@@ -180,24 +180,46 @@ export const CheckoutScreen: React.FC<Props> = ({ navigation }) => {
         }
       }
 
-      const createdOrder = await createOrder({
-        items: items.map(item => ({
-          product_id: item.id,
-          quantity: item.quantity,
-          price: parseFloat(item.price),
-        })),
-        total_price: total,
-        // The server copies the address text, parts, pin and label from this.
-        address_id: selected.id,
-        payment_method: 'COD',
-        payment_number: null,
-      });
+      const result = await createOrder(
+        {
+          items: items.map(item => ({
+            product_id: item.id,
+            quantity: item.quantity,
+            price: parseFloat(item.price),
+          })),
+          total_price: total,
+          // The server copies the address text, parts, pin and label from this.
+          address_id: selected.id,
+          payment_method: 'COD',
+          payment_number: null,
+        },
+        // How it shows under "My orders" until it reaches the server.
+        {
+          items: items.map((item, index) => ({
+            id: -(index + 1),
+            product_details: {
+              id: item.id,
+              name: item.name,
+              price: parseFloat(item.price),
+              image: item.image ?? null,
+            },
+            quantity: item.quantity,
+            price: parseFloat(item.price),
+          })),
+          total_price: total,
+          status: 'Waiting to send',
+          shipping_address: selected.address,
+          payment_method: 'COD',
+          created_at: new Date().toISOString(),
+        },
+      );
       clearCart();
 
       navigation.replace('OrderSuccess', {
-        orderId: createdOrder.id,
+        orderId: result.queued ? null : result.data.id,
         total,
         paymentMethod,
+        queued: result.queued,
       });
     } catch (error: any) {
       Alert.alert(t('error', 'Error'), error?.message || 'Failed to place order');

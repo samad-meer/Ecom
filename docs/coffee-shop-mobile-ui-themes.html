@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Coffee Shop Mobile App Themes & UI Design</title>
+<title>Next-Gen Coffee Shop Mobile UI & Design System</title>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=Outfit:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap');
 
   @page {
-    size: A4 portrait;
+    size: 297mm 210mm; /* A4 Landscape */
     margin: 0;
   }
 
@@ -15,1501 +15,1408 @@
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+    -webkit-font-smoothing: antialiased;
   }
 
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    color: #2D241E;
-    background: #FFFFFF;
+    color: #1A130E;
+    background: #0E0A08;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
   .page {
-    width: 210mm;
-    height: 297mm;
+    width: 297mm;
+    height: 210mm;
     page-break-after: always;
     position: relative;
-    padding: 12mm 10mm 10mm 10mm;
+    padding: 12mm 14mm 10mm 14mm;
     overflow: hidden;
-    background: #FCFAF8;
+    background: #FAF7F2;
+    display: flex;
+    flex-direction: column;
   }
 
-  /* Header Bar */
-  .page-header {
-    border-bottom: 1.5px solid #EAE0D6;
-    padding-bottom: 7px;
-    margin-bottom: 10px;
+  .page.dark-canvas {
+    background: #110C09;
+    color: #F5EBE1;
+  }
+
+  /* ─────────────────────────────────────────────────────────────
+     HEADER & FOOTER
+  ───────────────────────────────────────────────────────────── */
+  .top-bar {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
+    border-bottom: 1px solid rgba(0,0,0,0.08);
+    padding-bottom: 7px;
+    margin-bottom: 9px;
   }
-  .header-left h1 {
+  .dark-canvas .top-bar {
+    border-color: rgba(255,255,255,0.1);
+  }
+  .brand-title {
     font-family: 'Outfit', sans-serif;
-    font-size: 17px;
-    font-weight: 800;
-    letter-spacing: -0.2px;
-    color: #22140D;
-    text-transform: uppercase;
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: -0.3px;
+    color: #1A130E;
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
-  .header-left p {
-    font-size: 8.5px;
-    color: #8C7667;
-    margin-top: 1px;
-    font-weight: 500;
+  .dark-canvas .brand-title {
+    color: #FFFFFF;
   }
-  .header-tag {
-    background: #EFE6DD;
-    color: #634E41;
+  .brand-pill {
     font-size: 7.5px;
-    font-weight: 700;
-    padding: 3px 8px;
-    border-radius: 12px;
+    font-weight: 800;
+    background: #E8DCCF;
+    color: #654B38;
+    padding: 2px 7px;
+    border-radius: 20px;
     text-transform: uppercase;
     letter-spacing: 0.5px;
   }
+  .dark-canvas .brand-pill {
+    background: #2E1F16;
+    color: #E29B58;
+  }
+  .top-subtitle {
+    font-size: 8.5px;
+    color: #8C7667;
+    font-weight: 500;
+  }
+  .dark-canvas .top-subtitle {
+    color: #A38C7D;
+  }
+  .meta-tag {
+    font-family: 'Space Grotesk', monospace;
+    font-size: 7.5px;
+    color: #A89587;
+    font-weight: 600;
+  }
 
-  /* Page Footer */
-  .page-footer {
-    position: absolute;
-    bottom: 6mm;
-    left: 10mm;
-    right: 10mm;
+  .footer-bar {
+    margin-top: auto;
+    border-top: 1px solid rgba(0,0,0,0.08);
+    padding-top: 5px;
     display: flex;
     justify-content: space-between;
-    font-size: 7px;
+    font-size: 7.5px;
     color: #9C897C;
-    border-top: 1px solid #EAE0D6;
-    padding-top: 4px;
+  }
+  .dark-canvas .footer-bar {
+    border-color: rgba(255,255,255,0.08);
+    color: #7E6B5E;
   }
 
   /* ─────────────────────────────────────────────────────────────
-     PHONE SHELL STYLING
+     HIGH-FIDELITY SMARTPHONE FRAME (iPhone 16 Pro Style)
   ───────────────────────────────────────────────────────────── */
-  .phone-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 5.5mm;
-    margin-top: 8px;
-  }
-
-  .phone {
-    width: 34.5mm;
-    height: 74mm;
+  .phone-chassis {
+    width: 63mm;
+    height: 133mm;
+    border-radius: 28px;
     background: #FFFFFF;
-    border-radius: 15px;
-    border: 2px solid #201712;
-    box-shadow: 0 4px 14px rgba(32, 23, 18, 0.12);
+    position: relative;
+    box-shadow: 0 16px 36px -8px rgba(34, 21, 14, 0.18), 0 0 0 2.5px #201712, 0 0 0 4.5px #D8C8BB;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-    position: relative;
-    font-size: 5px;
+    font-size: 5.5px;
+    flex-shrink: 0;
+  }
+  .dark-canvas .phone-chassis {
+    box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.6), 0 0 0 2.5px #3A2A20, 0 0 0 4.5px #1E1510;
+  }
+  .phone-chassis.dark-theme {
+    background: #120D0A;
+    color: #F8EFE9;
+    box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.5), 0 0 0 2.5px #38271C, 0 0 0 4.5px #241913;
   }
 
-  .phone.dark-frame {
-    border-color: #382A22;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-  }
-
-  /* Phone Status Bar */
-  .p-status {
-    height: 4mm;
-    padding: 0 3mm;
+  /* Dynamic Island Header */
+  .status-row {
+    height: 6.5mm;
+    padding: 0 4mm;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 4px;
+    position: relative;
+    z-index: 10;
+  }
+  .status-time {
+    font-weight: 800;
+    font-size: 5.2px;
+    letter-spacing: -0.1px;
+  }
+  .island {
+    width: 14mm;
+    height: 3.2mm;
+    background: #000000;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 1.5mm;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  }
+  .island-cam {
+    width: 1.5mm;
+    height: 1.5mm;
+    border-radius: 50%;
+    background: #1A1A2E;
+  }
+  .island-pill {
+    width: 4mm;
+    height: 1.2mm;
+    background: #C4833D;
+    border-radius: 3px;
+  }
+  .status-icons {
+    display: flex;
+    align-items: center;
+    gap: 1.5px;
+    font-size: 4.8px;
     font-weight: 700;
   }
-  .p-notch {
-    width: 9mm;
-    height: 2mm;
-    background: #000000;
-    border-radius: 2mm;
+
+  /* Screen Canvas Body */
+  .screen-content {
+    flex: 1;
+    overflow: hidden;
+    padding: 2.8mm 3.2mm;
+    display: flex;
+    flex-direction: column;
+    gap: 2.4mm;
+    position: relative;
   }
 
-  /* Phone Bottom Nav Bar */
-  .p-nav {
-    height: 5.5mm;
-    border-top: 0.5px solid rgba(0,0,0,0.06);
+  /* Floating Bottom Navigation Pill */
+  .floating-nav {
+    position: absolute;
+    bottom: 2.5mm;
+    left: 4mm;
+    right: 4mm;
+    height: 7.2mm;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 6px 16px rgba(34, 21, 14, 0.12), 0 0 0 0.5px rgba(0,0,0,0.06);
     display: flex;
     justify-content: space-around;
     align-items: center;
-    padding: 0 2mm;
-    font-size: 4px;
-    font-weight: 600;
-    margin-top: auto;
-    background: #FFFFFF;
+    padding: 0 3mm;
+    z-index: 20;
   }
-  .p-nav-item {
+  .dark-theme .floating-nav {
+    background: rgba(26, 18, 14, 0.88);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(255,255,255,0.08);
+  }
+  .nav-btn {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.5px;
-    opacity: 0.6;
+    gap: 0.6px;
+    font-size: 4px;
+    font-weight: 700;
+    color: #8C786B;
+    position: relative;
   }
-  .p-nav-item.active {
-    opacity: 1;
+  .nav-btn.active {
+    color: #1A130E;
     font-weight: 800;
   }
-  .p-nav-icon {
-    font-size: 5px;
+  .dark-theme .nav-btn.active {
+    color: #F8EFE9;
+  }
+  .nav-btn.active::after {
+    content: '';
+    position: absolute;
+    bottom: -1.2mm;
+    width: 2.5mm;
+    height: 0.6mm;
+    border-radius: 2px;
+    background: #C4833D;
+  }
+  .nav-icon {
+    font-size: 5.5px;
   }
 
-  /* Internal Screens */
-  .p-body {
-    flex: 1;
-    padding: 2.2mm;
-    display: flex;
-    flex-direction: column;
-    gap: 1.6mm;
+  /* UI Cards & Elements */
+  .bento-card {
+    border-radius: 7px;
+    padding: 2.4mm 2.8mm;
+    position: relative;
     overflow: hidden;
   }
-
-  /* Card components */
-  .card {
-    border-radius: 4px;
-    padding: 2mm;
-  }
-  .badge {
-    display: inline-block;
-    padding: 1px 3px;
-    border-radius: 3px;
-    font-size: 3.8px;
-    font-weight: 700;
-  }
-  .btn {
-    border-radius: 3px;
-    padding: 1.5mm 2mm;
-    text-align: center;
-    font-weight: 800;
-    font-size: 4.5px;
-    display: block;
-    text-decoration: none;
-  }
-
-  /* ─────────────────────────────────────────────────────────────
-     PALETTE & NOTES STRIP (Pages 2-6)
-  ───────────────────────────────────────────────────────────── */
-  .theme-spec {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4mm;
-    background: #FFFFFF;
-    border: 1px solid #EAE0D6;
-    border-radius: 6px;
-    padding: 3mm 4mm;
-    margin-bottom: 5mm;
-  }
-  .theme-title-area h2 {
-    font-family: 'Outfit', sans-serif;
-    font-size: 13px;
-    font-weight: 800;
-    color: #1F150E;
-  }
-  .theme-title-area p {
-    font-size: 7.5px;
-    color: #7A685D;
-    margin-top: 1px;
-    line-height: 1.3;
-  }
-  .swatches {
-    display: flex;
-    gap: 3mm;
+  .chip {
+    display: inline-flex;
     align-items: center;
-    justify-content: flex-end;
-  }
-  .swatch {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1px;
-  }
-  .swatch-color {
-    width: 6mm;
-    height: 6mm;
-    border-radius: 50%;
-    border: 1px solid rgba(0,0,0,0.1);
-  }
-  .swatch-name {
-    font-size: 4.5px;
-    font-weight: 700;
-    color: #4A3C33;
-  }
-  .swatch-hex {
+    gap: 1.5px;
+    padding: 1px 3.5px;
+    border-radius: 12px;
     font-size: 4px;
-    color: #9C897C;
-    font-family: monospace;
+    font-weight: 700;
   }
-
-  .screen-labels {
-    display: flex;
-    justify-content: space-between;
-    margin-bottom: 2mm;
-    padding: 0 1mm;
-  }
-  .screen-label {
-    width: 34.5mm;
-    text-align: center;
-    font-size: 6.5px;
+  .cta-btn {
+    border-radius: 6px;
+    padding: 2mm 3mm;
+    font-size: 5.2px;
     font-weight: 800;
-    color: #382A22;
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
   }
 
-  /* ─────────────────────────────────────────────────────────────
-     PAGE 1 COMPARISON STYLES
-  ───────────────────────────────────────────────────────────── */
-  .comparison-grid {
-    display: flex;
-    justify-content: space-between;
-    gap: 4.5mm;
+  /* Layout grids for screens + spec sidebar */
+  .showcase-layout {
+    display: grid;
+    grid-template-columns: 88mm 1fr;
+    gap: 10mm;
+    height: calc(100% - 24mm);
+    align-items: center;
   }
-  .theme-card-col {
-    width: 35.5mm;
+  .three-phones-row {
+    display: flex;
+    gap: 7mm;
+    justify-content: flex-start;
+  }
+
+  /* Info / Spec Column on Left */
+  .spec-column {
     display: flex;
     flex-direction: column;
-    align-items: center;
+    gap: 3.5mm;
+  }
+  .spec-badge {
+    display: inline-block;
+    padding: 2.5px 7px;
+    border-radius: 4px;
+    font-size: 6px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    width: fit-content;
+  }
+  .spec-h2 {
+    font-family: 'Outfit', sans-serif;
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.4px;
+  }
+  .spec-p {
+    font-size: 8.5px;
+    line-height: 1.45;
+    color: #6C594C;
+  }
+  .dark-canvas .spec-p {
+    color: #B5A092;
+  }
+  .token-box {
+    background: #FFFFFF;
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 8px;
+    padding: 3mm;
+    display: flex;
+    flex-direction: column;
     gap: 2mm;
   }
-  .theme-summary-box {
-    width: 100%;
-    background: #FFFFFF;
-    border: 1px solid #EAE0D6;
-    border-radius: 5px;
-    padding: 2mm;
-    text-align: center;
+  .dark-canvas .token-box {
+    background: #18120E;
+    border-color: rgba(255,255,255,0.08);
   }
-  .theme-summary-box h3 {
-    font-size: 7px;
-    font-weight: 800;
-    color: #22140D;
+  .token-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 2mm;
   }
-  .theme-summary-box p {
-    font-size: 5px;
-    color: #7A685D;
-    margin-top: 1px;
-    line-height: 1.25;
-  }
-  .mini-swatches {
+  .token-swatch {
     display: flex;
-    justify-content: center;
-    gap: 1.5mm;
-    margin-top: 1.5mm;
+    flex-direction: column;
+    gap: 1.5px;
+    font-size: 5px;
   }
-  .mini-dot {
+  .swatch-box {
+    height: 8mm;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.1);
+  }
+  .swatch-hex {
+    font-family: 'Space Grotesk', monospace;
+    font-size: 4.5px;
+    font-weight: 700;
+    margin-top: 1px;
+  }
+  .feature-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1.8mm;
+  }
+  .feature-item {
+    display: flex;
+    gap: 2.5mm;
+    align-items: flex-start;
+    font-size: 7.2px;
+    line-height: 1.35;
+  }
+  .feature-bullet {
     width: 3.5mm;
     height: 3.5mm;
     border-radius: 50%;
-    border: 0.5px solid rgba(0,0,0,0.1);
+    background: #C4833D;
+    color: #FFF;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 4.5px;
+    font-weight: 800;
+    flex-shrink: 0;
+    margin-top: 0.5px;
+  }
+
+  /* Screen label headers above phones */
+  .phone-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2.5mm;
+  }
+  .phone-title {
+    font-size: 7px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #6C594C;
+  }
+  .dark-canvas .phone-title {
+    color: #C7B0A2;
   }
 </style>
 </head>
 <body>
 
 <!-- ═════════════════════════════════════════════════════════════
-     PAGE 1: THEME COMPARISON OVERVIEW
+     PAGE 1: OVERVIEW HERO (3 FLAGSHIP THEMES SIDE-BY-SIDE)
 ═════════════════════════════════════════════════════════════ -->
-<div class="page">
-  <div class="page-header">
-    <div class="header-left">
-      <h1>COFFEE SHOP · MOBILE UI THEME COMPARISON</h1>
-      <p>Five signature visual directions for the customer Home screen. Pick the look that defines your cafe brand.</p>
+<div class="page" style="background: radial-gradient(circle at 10% 20%, #FFFDF9 0%, #F5ECE1 100%);">
+  <div class="top-bar">
+    <div>
+      <div class="brand-title">
+        ☕ NEXT-GEN COFFEE SHOP · MOBILE DESIGN SYSTEM
+        <span class="brand-pill">2026 Modern Standard</span>
+      </div>
+      <div class="top-subtitle">Replacing basic flat lists with Bento Grid Architecture, Interactive Tactile Drink Builders & Real-time Live Tracking.</div>
     </div>
-    <div class="header-tag">Five Distinct Looks</div>
+    <div class="meta-tag">FOR F:\SAMAD\COFEE-SHOPE</div>
   </div>
 
-  <div class="comparison-grid">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2mm; height:calc(100% - 24mm);">
+    
+    <!-- LEFT SUMMARY HERO -->
+    <div style="width:78mm; display:flex; flex-direction:column; gap:4mm;">
+      <span class="spec-badge" style="background:#20140D; color:#E5A967;">EXECUTIVE SHOWCASE</span>
+      <h2 style="font-family:'Outfit'; font-size:24px; font-weight:900; line-height:1.1; color:#20140D;">
+        Crafted for Speed, Indulgence & Ritual.
+      </h2>
+      <p style="font-size:8.8px; line-height:1.5; color:#5A473B;">
+        Water delivery is a weekly utility chore. Specialty coffee is a <b>daily sensory passion</b>. 
+        These mobile themes reflect modern third-wave coffee aesthetics: tactile modifier controls, glowing roast palettes, 
+        and high-converting re-order flows.
+      </p>
 
-    <!-- THEME 1 -->
-    <div class="theme-card-col">
-      <div class="theme-summary-box">
-        <h3>1. Velvet Espresso</h3>
-        <p>Rich roast, golden caramel foam, and warm cream. High-end boutique cafe vibe.</p>
-        <div class="mini-swatches">
-          <div class="mini-dot" style="background:#20120B"></div>
-          <div class="mini-dot" style="background:#C68642"></div>
-          <div class="mini-dot" style="background:#FAF6F0"></div>
-        </div>
-      </div>
-
-      <!-- Phone Shell (Home Theme 1) -->
-      <div class="phone" style="background:#FAF6F0;">
-        <div class="p-status" style="color:#20120B;">
-          <span>9:41</span><div class="p-notch"></div><span>●●</span>
-        </div>
-        <div class="p-body">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-size:4px; color:#8C7667;">GOOD MORNING</div>
-              <div style="font-size:6.5px; font-weight:800; color:#20120B;">Samad ☕</div>
-            </div>
-            <div style="width:6mm; height:6mm; border-radius:50%; background:#20120B; color:#C68642; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4.5px;">S</div>
-          </div>
-          <!-- Usual Card -->
-          <div class="card" style="background:#20120B; color:#FFFFFF;">
-            <div style="display:flex; justify-content:space-between;">
-              <span class="badge" style="background:#C68642; color:#FFFFFF;">YOUR USUAL</span>
-              <span style="font-size:4px; color:#E0D0C5;">Table #4</span>
-            </div>
-            <div style="font-size:5.5px; font-weight:700; margin-top:1mm;">Iced Caramel Latte</div>
-            <div style="font-size:4px; color:#C68642;">Oat Milk • Less Ice • 2 Shots</div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.5mm;">
-              <span style="font-size:5.5px; font-weight:800;">PKR 520</span>
-              <span class="btn" style="background:#C68642; color:#FFFFFF; padding:1mm 2mm; font-size:4px;">Reorder</span>
-            </div>
-          </div>
-          <!-- Categories -->
-          <div style="display:flex; gap:1mm; overflow:hidden;">
-            <span class="badge" style="background:#C68642; color:#FFFFFF;">Espresso</span>
-            <span class="badge" style="background:#EDE3D8; color:#3E291C;">Cold Brew</span>
-            <span class="badge" style="background:#EDE3D8; color:#3E291C;">Bakery</span>
-          </div>
-          <!-- Item Card -->
-          <div class="card" style="background:#FFFFFF; border:0.5px solid #EAE0D6; display:flex; gap:1.5mm; align-items:center;">
-            <div style="width:7mm; height:7mm; background:#F2E9DE; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:6px;">☕</div>
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:4.8px; color:#20120B;">Oat Flat White</div>
-              <div style="font-size:3.8px; color:#8C7667;">Velvety microfoam</div>
-              <div style="font-weight:800; font-size:4.5px; color:#C68642;">PKR 440</div>
-            </div>
-            <span style="background:#20120B; color:#FFFFFF; border-radius:50%; width:4mm; height:4mm; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4px;">+</span>
-          </div>
-        </div>
-        <div class="p-nav">
-          <div class="p-nav-item active" style="color:#20120B;"><span>☕</span>Home</div>
-          <div class="p-nav-item"><span>📖</span>Menu</div>
-          <div class="p-nav-item"><span>🏷️</span>Offers</div>
-          <div class="p-nav-item"><span>👤</span>Profile</div>
+      <div style="background:#FFFFFF; border-radius:9px; padding:3.5mm; border:1px solid #E6D8C8; box-shadow:0 6px 16px rgba(0,0,0,0.04);">
+        <div style="font-size:6.5px; font-weight:800; color:#8C5932; text-transform:uppercase; margin-bottom:1.5mm;">3 Flagship Theme Directions</div>
+        <div style="display:flex; flex-direction:column; gap:2mm; font-size:7.5px;">
+          <div><b>1. Atelier Minimalist:</b> % Arabica clean architectural luxury with oat foam.</div>
+          <div><b>2. Amber Velvet (Dark):</b> Starbucks Reserve obsidian roast with copper glow.</div>
+          <div><b>3. Botanical Oat:</b> Blank Street modern Copenhagen matcha & pastries.</div>
         </div>
       </div>
     </div>
 
-    <!-- THEME 2 -->
-    <div class="theme-card-col">
-      <div class="theme-summary-box">
-        <h3>2. Matcha & Oat</h3>
-        <p>Nordic minimalist organic aesthetic with serene forest greens and soft oatmeal.</p>
-        <div class="mini-swatches">
-          <div class="mini-dot" style="background:#284B3D"></div>
-          <div class="mini-dot" style="background:#EADBCE"></div>
-          <div class="mini-dot" style="background:#F2F6F4"></div>
+    <!-- 3 SHOWCASE PHONES -->
+    <div style="display:flex; gap:6.5mm;">
+
+      <!-- PHONE 1: ATELIER ROAST (HOME) -->
+      <div class="phone-col">
+        <div class="phone-title">1. Atelier Minimalist (Light)</div>
+        <div class="phone-chassis" style="background:#FBF8F3;">
+          <div class="status-row">
+            <span class="status-time" style="color:#20140D;">9:41</span>
+            <div class="island"><div class="island-cam"></div><div class="island-pill"></div></div>
+            <div class="status-icons" style="color:#20140D;">5G 100%</div>
+          </div>
+          <div class="screen-content">
+            <!-- Header Row -->
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <div style="font-size:4px; font-weight:800; color:#967E6F; letter-spacing:0.5px;">ATELIER CAFE • DOWNTOWN</div>
+                <div style="font-size:7px; font-weight:900; color:#20140D;">Good morning, Samad ☕</div>
+              </div>
+              <div style="width:6.8mm; height:6.8mm; border-radius:50%; background:#20140D; color:#E5A967; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:5px;">S</div>
+            </div>
+
+            <!-- Bento Card 1: Your Usual -->
+            <div class="bento-card" style="background:#20140D; color:#FFFFFF; box-shadow:0 6px 14px rgba(32,20,13,0.18);">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span class="chip" style="background:#C4833D; color:#FFF;">DAILY STREAK 7 🔥</span>
+                <span style="font-size:4.2px; color:#D8C5B5;">Order Ahead (Ready in 8m)</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:2mm;">
+                <div>
+                  <div style="font-size:6px; font-weight:800;">Iced Caramel Oat Latte</div>
+                  <div style="font-size:4px; color:#D8C5B5; margin-top:0.5mm;">Double Shot • Oat Milk • 50% Sugar</div>
+                  <div style="font-size:5.5px; font-weight:900; color:#E5A967; margin-top:1.5mm;">PKR 520</div>
+                </div>
+                <div class="cta-btn" style="background:#C4833D; color:#FFFFFF; padding:1.2mm 2.6mm; font-size:4.8px;">1-Tap Reorder</div>
+              </div>
+            </div>
+
+            <!-- Loyalty Punch Stamp Banner -->
+            <div class="bento-card" style="background:#FFFFFF; border:1px solid #EAE0D6; display:flex; justify-content:space-between; align-items:center; padding:1.8mm 2.4mm;">
+              <div>
+                <div style="font-size:4.8px; font-weight:800; color:#20140D;">Stamp Pass: 6 of 8 Cups</div>
+                <div style="font-size:3.8px; color:#8C7769;">2 more cups until FREE specialty roast!</div>
+              </div>
+              <div style="display:flex; gap:1.2px;">
+                <div style="width:3.2mm; height:3.2mm; border-radius:50%; background:#C4833D; color:#FFF; display:flex; align-items:center; justify-content:center; font-size:3.5px;">✓</div>
+                <div style="width:3.2mm; height:3.2mm; border-radius:50%; background:#C4833D; color:#FFF; display:flex; align-items:center; justify-content:center; font-size:3.5px;">✓</div>
+                <div style="width:3.2mm; height:3.2mm; border-radius:50%; background:#EAE0D6;"></div>
+              </div>
+            </div>
+
+            <!-- Category Pills -->
+            <div style="display:flex; gap:1.4mm; overflow:hidden;">
+              <span class="chip" style="background:#20140D; color:#FFF; padding:1.2px 4.5px;">☕ Espresso</span>
+              <span class="chip" style="background:#EFE6DD; color:#5C4638; padding:1.2px 4.5px;">🧊 Cold Brew</span>
+              <span class="chip" style="background:#EFE6DD; color:#5C4638; padding:1.2px 4.5px;">🥐 Bakery</span>
+            </div>
+
+            <!-- Product Card -->
+            <div class="bento-card" style="background:#FFFFFF; border:0.5px solid #EAE0D6; display:flex; gap:2mm; align-items:center;">
+              <div style="width:11mm; height:11mm; background:radial-gradient(circle, #F7ECE1 0%, #EDE1D2 100%); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:8px;">☕</div>
+              <div style="flex:1;">
+                <span class="chip" style="background:#FAF2EB; color:#8C5932; font-size:3.6px; margin-bottom:0.5mm;">SINGLE ORIGIN</span>
+                <div style="font-weight:800; font-size:5.2px; color:#20140D;">Spanish Cortado</div>
+                <div style="font-size:3.8px; color:#8C7769;">Condensed milk & double espresso</div>
+                <div style="font-weight:900; font-size:5px; color:#C4833D; margin-top:0.8mm;">PKR 460</div>
+              </div>
+              <div style="width:5mm; height:5mm; border-radius:50%; background:#20140D; color:#FFF; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4.5px;">+</div>
+            </div>
+          </div>
+          <!-- Floating Bottom Pill -->
+          <div class="floating-nav">
+            <div class="nav-btn active"><span class="nav-icon">☕</span>Home</div>
+            <div class="nav-btn"><span class="nav-icon">📖</span>Menu</div>
+            <div class="nav-btn"><span class="nav-icon">⭐</span>Perks</div>
+            <div class="nav-btn"><span class="nav-icon">👤</span>Profile</div>
+          </div>
         </div>
       </div>
 
-      <!-- Phone Shell (Home Theme 2) -->
-      <div class="phone" style="background:#F7F9F8;">
-        <div class="p-status" style="color:#284B3D;">
-          <span>9:41</span><div class="p-notch"></div><span>●●</span>
-        </div>
-        <div class="p-body">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-size:4px; color:#5D756A;">ORGANIC CAFE</div>
-              <div style="font-size:6.5px; font-weight:800; color:#284B3D;">Komorebi 🍵</div>
-            </div>
-            <div style="width:6mm; height:6mm; border-radius:50%; background:#284B3D; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4.5px;">K</div>
+      <!-- PHONE 2: AMBER VELVET (DARK MODE) -->
+      <div class="phone-col">
+        <div class="phone-title">2. Amber Velvet (Dark Mode)</div>
+        <div class="phone-chassis dark-theme" style="background:#110C09;">
+          <div class="status-row">
+            <span class="status-time" style="color:#FFF;">9:41</span>
+            <div class="island"><div class="island-cam"></div><div class="island-pill" style="background:#E5A059;"></div></div>
+            <div class="status-icons" style="color:#FFF;">5G 100%</div>
           </div>
-          <!-- Clean Card -->
-          <div class="card" style="background:#FFFFFF; border:1px solid #D5E2DC; color:#284B3D;">
-            <div style="display:flex; justify-content:space-between;">
-              <span class="badge" style="background:#E3EDE7; color:#284B3D;">DAILY STAMP (5/8)</span>
-              <span style="font-size:4px; color:#5D756A;">Pickup</span>
+          <div class="screen-content">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <div style="font-size:4px; font-weight:800; color:#E5A059; letter-spacing:0.8px;">RESERVE ROASTERY</div>
+                <div style="font-size:7px; font-weight:900; color:#FFFFFF;">Evening Brew, Zain ⚡</div>
+              </div>
+              <div style="width:6.8mm; height:6.8mm; border-radius:50%; background:#E5A059; color:#110C09; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:5px;">Z</div>
             </div>
-            <div style="font-size:5.5px; font-weight:700; margin-top:1mm;">Ceremonial Matcha Latte</div>
-            <div style="font-size:4px; color:#5D756A;">Oat Milk • Light Sweetness</div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.5mm;">
-              <span style="font-size:5.5px; font-weight:800; color:#284B3D;">PKR 580</span>
-              <span class="btn" style="background:#284B3D; color:#FFFFFF; padding:1mm 2mm; font-size:4px;">Order</span>
-            </div>
-          </div>
-          <!-- Categories -->
-          <div style="display:flex; gap:1mm; overflow:hidden;">
-            <span class="badge" style="background:#284B3D; color:#FFFFFF;">Matcha</span>
-            <span class="badge" style="background:#E7EEEA; color:#284B3D;">Pour Over</span>
-            <span class="badge" style="background:#E7EEEA; color:#284B3D;">Pastries</span>
-          </div>
-          <!-- Item Card -->
-          <div class="card" style="background:#FFFFFF; border:0.5px solid #D5E2DC; display:flex; gap:1.5mm; align-items:center;">
-            <div style="width:7mm; height:7mm; background:#EBF2ED; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:6px;">🍵</div>
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:4.8px; color:#284B3D;">Iced Hojicha Latte</div>
-              <div style="font-size:3.8px; color:#5D756A;">Roasted Japanese Green Tea</div>
-              <div style="font-weight:800; font-size:4.5px; color:#284B3D;">PKR 540</div>
-            </div>
-            <span style="background:#284B3D; color:#FFFFFF; border-radius:50%; width:4mm; height:4mm; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4px;">+</span>
-          </div>
-        </div>
-        <div class="p-nav">
-          <div class="p-nav-item active" style="color:#284B3D;"><span>🍵</span>Home</div>
-          <div class="p-nav-item"><span>📖</span>Menu</div>
-          <div class="p-nav-item"><span>🏷️</span>Stamp</div>
-          <div class="p-nav-item"><span>👤</span>Profile</div>
-        </div>
-      </div>
-    </div>
 
-    <!-- THEME 3 -->
-    <div class="theme-card-col">
-      <div class="theme-summary-box">
-        <h3>3. Caramel Roast</h3>
-        <p>Warm bakery roastery with golden honey, hazelnut, and freshly baked aromas.</p>
-        <div class="mini-swatches">
-          <div class="mini-dot" style="background:#4E2C1D"></div>
-          <div class="mini-dot" style="background:#D9822B"></div>
-          <div class="mini-dot" style="background:#FFF8EE"></div>
+            <!-- Bento Card Dark Glowing -->
+            <div class="bento-card" style="background:linear-gradient(135deg, #1E1510 0%, #150E0A 100%); border:1px solid rgba(229,160,89,0.3); box-shadow:0 8px 20px rgba(0,0,0,0.6);">
+              <div style="display:flex; justify-content:space-between;">
+                <span class="chip" style="background:#E5A059; color:#110C09; font-weight:900;">NITRO CRAFT TAP</span>
+                <span style="font-size:4.2px; color:#A89284;">Bar Stool #3</span>
+              </div>
+              <div style="font-size:6px; font-weight:800; color:#FFFFFF; margin-top:2mm;">Cold Cascade Nitro Stout</div>
+              <div style="font-size:4px; color:#C4ADA0;">Micro-bubble nitrogen head • Cocoa finish</div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2mm;">
+                <span style="font-size:5.5px; font-weight:900; color:#E5A059;">PKR 590</span>
+                <span class="cta-btn" style="background:#E5A059; color:#110C09; padding:1.2mm 2.6mm; font-size:4.8px; font-weight:900;">Order Tap</span>
+              </div>
+            </div>
+
+            <!-- Category Pills -->
+            <div style="display:flex; gap:1.4mm;">
+              <span class="chip" style="background:#E5A059; color:#110C09; padding:1.2px 4.5px;">⚡ Taps</span>
+              <span class="chip" style="background:#221812; color:#C4ADA0; padding:1.2px 4.5px;">Pour Over</span>
+              <span class="chip" style="background:#221812; color:#C4ADA0; padding:1.2px 4.5px;">Desserts</span>
+            </div>
+
+            <!-- Dark Item Card -->
+            <div class="bento-card" style="background:#1A130E; border:0.5px solid rgba(255,255,255,0.08); display:flex; gap:2mm; align-items:center;">
+              <div style="width:11mm; height:11mm; background:#291C14; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:8px;">⚡</div>
+              <div style="flex:1;">
+                <div style="font-weight:800; font-size:5.2px; color:#FFFFFF;">Dark Mocha Cortado</div>
+                <div style="font-size:3.8px; color:#9E8779;">70% Madagascar single-origin chocolate</div>
+                <div style="font-weight:900; font-size:5px; color:#E5A059; margin-top:0.8mm;">PKR 480</div>
+              </div>
+              <div style="width:5mm; height:5mm; border-radius:50%; background:#E5A059; color:#110C09; display:flex; align-items:center; justify-content:center; font-weight:900; font-size:4.5px;">+</div>
+            </div>
+          </div>
+          <div class="floating-nav">
+            <div class="nav-btn active"><span class="nav-icon">⚡</span>Roast</div>
+            <div class="nav-btn"><span class="nav-icon">📖</span>Taps</div>
+            <div class="nav-btn"><span class="nav-icon">🎟️</span>Pass</div>
+            <div class="nav-btn"><span class="nav-icon">👤</span>Profile</div>
+          </div>
         </div>
       </div>
 
-      <!-- Phone Shell (Home Theme 3) -->
-      <div class="phone" style="background:#FFF9F2;">
-        <div class="p-status" style="color:#4E2C1D;">
-          <span>9:41</span><div class="p-notch"></div><span>●●</span>
-        </div>
-        <div class="p-body">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-size:4px; color:#8C624D;">BAKERY & CAFE</div>
-              <div style="font-size:6.5px; font-weight:800; color:#4E2C1D;">The Honey Bean 🥐</div>
-            </div>
-            <div style="width:6mm; height:6mm; border-radius:50%; background:#D9822B; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4.5px;">H</div>
+      <!-- PHONE 3: OAT & BOTANICAL (NORDIC SAGE) -->
+      <div class="phone-col">
+        <div class="phone-title">3. Oat & Botanical (Nordic)</div>
+        <div class="phone-chassis" style="background:#F6F9F7;">
+          <div class="status-row">
+            <span class="status-time" style="color:#223D32;">9:41</span>
+            <div class="island"><div class="island-cam"></div><div class="island-pill" style="background:#2D6A4F;"></div></div>
+            <div class="status-icons" style="color:#223D32;">5G 100%</div>
           </div>
-          <!-- Warm Card -->
-          <div class="card" style="background:#FFEED9; border:1px solid #FCD4A5; color:#4E2C1D;">
-            <div style="display:flex; justify-content:space-between;">
-              <span class="badge" style="background:#D9822B; color:#FFFFFF;">MORNING COMBO</span>
-              <span style="font-size:4px; color:#8C624D;">Fresh Baked</span>
+          <div class="screen-content">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <div style="font-size:4px; font-weight:800; color:#5D7C6F; letter-spacing:0.5px;">COPENHAGEN BOTANICAL</div>
+                <div style="font-size:7px; font-weight:900; color:#223D32;">God Morgen, Maya 🌿</div>
+              </div>
+              <div style="width:6.8mm; height:6.8mm; border-radius:50%; background:#223D32; color:#FFF; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:5px;">M</div>
             </div>
-            <div style="font-size:5.5px; font-weight:700; margin-top:1mm;">Cappuccino + Butter Croissant</div>
-            <div style="font-size:4px; color:#8C624D;">Save PKR 150 on bundle</div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.5mm;">
-              <span style="font-size:5.5px; font-weight:800; color:#D9822B;">PKR 650</span>
-              <span class="btn" style="background:#4E2C1D; color:#FFFFFF; padding:1mm 2mm; font-size:4px;">Add</span>
-            </div>
-          </div>
-          <!-- Categories -->
-          <div style="display:flex; gap:1mm; overflow:hidden;">
-            <span class="badge" style="background:#D9822B; color:#FFFFFF;">Combos</span>
-            <span class="badge" style="background:#F7E2CE; color:#4E2C1D;">Croissants</span>
-            <span class="badge" style="background:#F7E2CE; color:#4E2C1D;">Roasts</span>
-          </div>
-          <!-- Item Card -->
-          <div class="card" style="background:#FFFFFF; border:0.5px solid #FCD4A5; display:flex; gap:1.5mm; align-items:center;">
-            <div style="width:7mm; height:7mm; background:#FFF1E0; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:6px;">🥐</div>
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:4.8px; color:#4E2C1D;">Pain au Chocolat</div>
-              <div style="font-size:3.8px; color:#8C624D;">Belgian dark chocolate</div>
-              <div style="font-weight:800; font-size:4.5px; color:#D9822B;">PKR 320</div>
-            </div>
-            <span style="background:#D9822B; color:#FFFFFF; border-radius:50%; width:4mm; height:4mm; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4px;">+</span>
-          </div>
-        </div>
-        <div class="p-nav">
-          <div class="p-nav-item active" style="color:#D9822B;"><span>🥐</span>Home</div>
-          <div class="p-nav-item"><span>📖</span>Bakery</div>
-          <div class="p-nav-item"><span>🎁</span>Deals</div>
-          <div class="p-nav-item"><span>👤</span>Account</div>
-        </div>
-      </div>
-    </div>
 
-    <!-- THEME 4 (DARK MODE) -->
-    <div class="theme-card-col">
-      <div class="theme-summary-box">
-        <h3>4. Midnight Roast</h3>
-        <p>Urban craft night coffee bar. Deep charcoal with glowing electric amber neons.</p>
-        <div class="mini-swatches">
-          <div class="mini-dot" style="background:#100D0B"></div>
-          <div class="mini-dot" style="background:#FF9A3C"></div>
-          <div class="mini-dot" style="background:#1E1612"></div>
-        </div>
-      </div>
+            <!-- Bento Card Green -->
+            <div class="bento-card" style="background:#223D32; color:#FFFFFF; box-shadow:0 6px 16px rgba(34,61,50,0.18);">
+              <div style="display:flex; justify-content:space-between;">
+                <span class="chip" style="background:#E2EDE7; color:#223D32;">SUSTAINABLE PASS</span>
+                <span style="font-size:4.2px; color:#BFD5CB;">Bring Tumbler (-PKR 50)</span>
+              </div>
+              <div style="font-size:6px; font-weight:800; margin-top:2mm;">Matcha Oat Cloud Latte</div>
+              <div style="font-size:4px; color:#D2E2DB;">Organic Kyoto harvest • Microfoam oat</div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2mm;">
+                <span style="font-size:5.5px; font-weight:900; color:#A8D5BA;">PKR 580</span>
+                <span class="cta-btn" style="background:#FFFFFF; color:#223D32; padding:1.2mm 2.6mm; font-size:4.8px;">Brew Now</span>
+              </div>
+            </div>
 
-      <!-- Phone Shell (Home Theme 4 - Dark) -->
-      <div class="phone dark-frame" style="background:#100D0B; color:#F5ECE6;">
-        <div class="p-status" style="color:#F5ECE6;">
-          <span>9:41</span><div class="p-notch" style="background:#2A1F18;"></div><span>●●</span>
-        </div>
-        <div class="p-body">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-size:4px; color:#9E8272;">NIGHT CRAFT BAR</div>
-              <div style="font-size:6.5px; font-weight:800; color:#FFFFFF;">Nocturne ⚡</div>
+            <!-- Eco Pill -->
+            <div class="bento-card" style="background:#EAF3EE; border:1px solid #CFE3D8; display:flex; align-items:center; gap:2mm; padding:1.8mm 2.4mm;">
+              <span style="font-size:7px;">🌱</span>
+              <div>
+                <div style="font-size:4.8px; font-weight:800; color:#223D32;">14 Paper Cups Saved</div>
+                <div style="font-size:3.8px; color:#5A7B6D;">Keep using your tumbler for weekly bonus beans.</div>
+              </div>
             </div>
-            <div style="width:6mm; height:6mm; border-radius:50%; background:#FF9A3C; color:#100D0B; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4.5px;">N</div>
-          </div>
-          <!-- Dark Glowing Card -->
-          <div class="card" style="background:#1D1511; border:1px solid #FF9A3C44; color:#FFFFFF;">
-            <div style="display:flex; justify-content:space-between;">
-              <span class="badge" style="background:#FF9A3C; color:#100D0B;">NITRO TAP</span>
-              <span style="font-size:4px; color:#FF9A3C;">Cold Pull</span>
-            </div>
-            <div style="font-size:5.5px; font-weight:700; margin-top:1mm;">Cascade Nitro Cold Brew</div>
-            <div style="font-size:4px; color:#A89082;">Infused Nitrogen • Velvet Head</div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.5mm;">
-              <span style="font-size:5.5px; font-weight:800; color:#FF9A3C;">PKR 590</span>
-              <span class="btn" style="background:#FF9A3C; color:#100D0B; padding:1mm 2mm; font-size:4px;">Tap In</span>
-            </div>
-          </div>
-          <!-- Categories -->
-          <div style="display:flex; gap:1mm; overflow:hidden;">
-            <span class="badge" style="background:#FF9A3C; color:#100D0B;">Nitro</span>
-            <span class="badge" style="background:#251B15; color:#A89082;">Espresso</span>
-            <span class="badge" style="background:#251B15; color:#A89082;">Beans</span>
-          </div>
-          <!-- Item Card -->
-          <div class="card" style="background:#18110E; border:0.5px solid #2B1E17; display:flex; gap:1.5mm; align-items:center;">
-            <div style="width:7mm; height:7mm; background:#2A1D16; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:6px;">⚡</div>
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:4.8px; color:#FFFFFF;">Dark Mocha Cortado</div>
-              <div style="font-size:3.8px; color:#9E8272;">70% Madagascar Cocoa</div>
-              <div style="font-weight:800; font-size:4.5px; color:#FF9A3C;">PKR 480</div>
-            </div>
-            <span style="background:#FF9A3C; color:#100D0B; border-radius:50%; width:4mm; height:4mm; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4px;">+</span>
-          </div>
-        </div>
-        <div class="p-nav" style="background:#150F0C; border-color:#261B15; color:#FFFFFF;">
-          <div class="p-nav-item active" style="color:#FF9A3C;"><span>☕</span>Bar</div>
-          <div class="p-nav-item"><span>📖</span>Taps</div>
-          <div class="p-nav-item"><span>🎟️</span>Pass</div>
-          <div class="p-nav-item"><span>👤</span>Profile</div>
-        </div>
-      </div>
-    </div>
 
-    <!-- THEME 5 -->
-    <div class="theme-card-col">
-      <div class="theme-summary-box">
-        <h3>5. Berry Frappe</h3>
-        <p>Vibrant modern cafe. Berry mauve, strawberry foam, and colorful treats.</p>
-        <div class="mini-swatches">
-          <div class="mini-dot" style="background:#6D214F"></div>
-          <div class="mini-dot" style="background:#E84393"></div>
-          <div class="mini-dot" style="background:#FFF5F8"></div>
+            <!-- Categories -->
+            <div style="display:flex; gap:1.4mm;">
+              <span class="chip" style="background:#223D32; color:#FFF; padding:1.2px 4.5px;">🍵 Matcha</span>
+              <span class="chip" style="background:#EAF3EE; color:#223D32; padding:1.2px 4.5px;">Pour Over</span>
+              <span class="chip" style="background:#EAF3EE; color:#223D32; padding:1.2px 4.5px;">Pastries</span>
+            </div>
+
+            <!-- Product Card -->
+            <div class="bento-card" style="background:#FFFFFF; border:0.5px solid #CFE3D8; display:flex; gap:2mm; align-items:center;">
+              <div style="width:11mm; height:11mm; background:#EBF4F0; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:8px;">🥐</div>
+              <div style="flex:1;">
+                <div style="font-weight:800; font-size:5.2px; color:#223D32;">Almond Cardamom Bun</div>
+                <div style="font-size:3.8px; color:#5A7B6D;">Swedish cardamom sourdough pastry</div>
+                <div style="font-weight:900; font-size:5px; color:#223D32; margin-top:0.8mm;">PKR 340</div>
+              </div>
+              <div style="width:5mm; height:5mm; border-radius:50%; background:#223D32; color:#FFF; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4.5px;">+</div>
+            </div>
+          </div>
+          <div class="floating-nav">
+            <div class="nav-btn active"><span class="nav-icon">🍵</span>Botanical</div>
+            <div class="nav-btn"><span class="nav-icon">📖</span>Menu</div>
+            <div class="nav-btn"><span class="nav-icon">🌱</span>Eco</div>
+            <div class="nav-btn"><span class="nav-icon">👤</span>Profile</div>
+          </div>
         </div>
       </div>
 
-      <!-- Phone Shell (Home Theme 5) -->
-      <div class="phone" style="background:#FFF7FA;">
-        <div class="p-status" style="color:#6D214F;">
-          <span>9:41</span><div class="p-notch"></div><span>●●</span>
-        </div>
-        <div class="p-body">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div>
-              <div style="font-size:4px; color:#A8587C;">SWEET TREATS</div>
-              <div style="font-size:6.5px; font-weight:800; color:#6D214F;">Berry & Brew 🍓</div>
-            </div>
-            <div style="width:6mm; height:6mm; border-radius:50%; background:#E84393; color:#FFFFFF; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4.5px;">B</div>
-          </div>
-          <!-- Berry Card -->
-          <div class="card" style="background:#FDE8F1; border:1px solid #F9BED8; color:#6D214F;">
-            <div style="display:flex; justify-content:space-between;">
-              <span class="badge" style="background:#E84393; color:#FFFFFF;">POPULAR</span>
-              <span style="font-size:4px; color:#A8587C;">Seasonal</span>
-            </div>
-            <div style="font-size:5.5px; font-weight:700; margin-top:1mm;">Strawberry Cream Frappe</div>
-            <div style="font-size:4px; color:#A8587C;">Whipped Cream • Berry Glaze</div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.5mm;">
-              <span style="font-size:5.5px; font-weight:800; color:#E84393;">PKR 620</span>
-              <span class="btn" style="background:#6D214F; color:#FFFFFF; padding:1mm 2mm; font-size:4px;">Sip</span>
-            </div>
-          </div>
-          <!-- Categories -->
-          <div style="display:flex; gap:1mm; overflow:hidden;">
-            <span class="badge" style="background:#E84393; color:#FFFFFF;">Frappes</span>
-            <span class="badge" style="background:#F9DCE8; color:#6D214F;">Iced Tea</span>
-            <span class="badge" style="background:#F9DCE8; color:#6D214F;">Pastries</span>
-          </div>
-          <!-- Item Card -->
-          <div class="card" style="background:#FFFFFF; border:0.5px solid #F9BED8; display:flex; gap:1.5mm; align-items:center;">
-            <div style="width:7mm; height:7mm; background:#FDECF4; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:6px;">🍓</div>
-            <div style="flex:1;">
-              <div style="font-weight:700; font-size:4.8px; color:#6D214F;">Blueberry Muffin</div>
-              <div style="font-size:3.8px; color:#A8587C;">Fresh orchard berries</div>
-              <div style="font-weight:800; font-size:4.5px; color:#E84393;">PKR 290</div>
-            </div>
-            <span style="background:#E84393; color:#FFFFFF; border-radius:50%; width:4mm; height:4mm; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:4px;">+</span>
-          </div>
-        </div>
-        <div class="p-nav">
-          <div class="p-nav-item active" style="color:#E84393;"><span>🍓</span>Home</div>
-          <div class="p-nav-item"><span>📖</span>Sweets</div>
-          <div class="p-nav-item"><span>✨</span>Rewards</div>
-          <div class="p-nav-item"><span>👤</span>Profile</div>
-        </div>
-      </div>
     </div>
 
   </div>
 
-  <div class="page-footer">
-    <span>Coffee Shop Mobile UI Systems · Overview of 5 Theme Directions</span>
-    <span>Page 1 of 6</span>
+  <div class="footer-bar">
+    <span>Next-Gen Coffee Shop Mobile UI System · Overview</span>
+    <span>Page 1 of 5</span>
   </div>
 </div>
 
 
 <!-- ═════════════════════════════════════════════════════════════
-     PAGE 2: THEME 1 DETAIL (VELVET ESPRESSO)
+     PAGE 2: THEME 1 "ATELIER ROAST" DEEP-DIVE (3 SCREENS)
 ═════════════════════════════════════════════════════════════ -->
 <div class="page">
-  <div class="page-header">
-    <div class="header-left">
-      <h1>THEME 1 · VELVET ESPRESSO (RECOMMENDED)</h1>
-      <p>Artisanal third-wave specialty cafe. Rich coffee roast, caramel gold, warm cream foam, and luxury typography.</p>
+  <div class="top-bar">
+    <div>
+      <div class="brand-title">
+        ☕ THEME 1: ATELIER ROAST · ARCHITECTURAL MINIMALIST
+        <span class="brand-pill" style="background:#C4833D; color:#FFF;">Flagship Experience</span>
+      </div>
+      <div class="top-subtitle">Specialty boutique coffee house inspired by % Arabica and Blue Bottle. Clean oat whites, roast charcoal & caramel gold.</div>
     </div>
-    <div class="header-tag">Five Key Screens</div>
+    <div class="meta-tag">3-SCREEN CUSTOMER FLOW</div>
   </div>
 
-  <div class="theme-spec">
-    <div class="theme-title-area">
-      <h2>Velvet Espresso Brand Tokens</h2>
-      <p><b>Mood:</b> Warm, luxurious, sensory, premium boutique cafe.<br/>
-         <b>Shapes:</b> 16px soft radii, dual-shade card elevation, caramel pill badges.<br/>
-         <b>Best for:</b> High-ticket specialty roasteries, pour-overs & artisanal beans.</p>
+  <div class="showcase-layout">
+    
+    <!-- LEFT SPEC COLUMN -->
+    <div class="spec-column">
+      <span class="spec-badge" style="background:#20140D; color:#E5A967;">DESIGN SPECIFICATION</span>
+      <h2 class="spec-h2" style="color:#20140D;">Tactile, Sensory, High-Conversion.</h2>
+      <p class="spec-p">
+        Every element is designed to minimize cognitive friction for morning commuters while maximizing average order value through seamless add-ons.
+      </p>
+
+      <div class="token-box">
+        <div style="font-size:6.5px; font-weight:800; text-transform:uppercase; color:#8C5932;">Core Color Tokens</div>
+        <div class="token-grid">
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#20140D;"></div>
+            <span style="font-weight:700;">Espresso</span>
+            <span class="swatch-hex">#20140D</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#C4833D;"></div>
+            <span style="font-weight:700;">Caramel</span>
+            <span class="swatch-hex">#C4833D</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#FAF7F2;"></div>
+            <span style="font-weight:700;">Oat Foam</span>
+            <span class="swatch-hex">#FAF7F2</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#2D6A4F;"></div>
+            <span style="font-weight:700;">Brew Ready</span>
+            <span class="swatch-hex">#2D6A4F</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="feature-list">
+        <div class="feature-item">
+          <div class="feature-bullet">1</div>
+          <div><b>Interactive Drink Customizer:</b> Cup size pill selector (8oz/12oz/16oz), milk chips with oat/almond toggles, and stepped sweetness slider.</div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-bullet">2</div>
+          <div><b>Express Pickup Mode:</b> 1-tap checkout with live countdown and high-contrast counter barcode for instantaneous barista handoff.</div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-bullet">3</div>
+          <div><b>Digital Bean Stamp Card:</b> Gamified coffee card embedded directly on the home screen to supercharge daily retention.</div>
+        </div>
+      </div>
     </div>
-    <div class="swatches">
-      <div class="swatch"><div class="swatch-color" style="background:#20120B"></div><span class="swatch-name">Espresso</span><span class="swatch-hex">#20120B</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#C68642"></div><span class="swatch-name">Caramel</span><span class="swatch-hex">#C68642</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#9E5A38"></div><span class="swatch-name">Roast</span><span class="swatch-hex">#9E5A38</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#FAF6F0"></div><span class="swatch-name">Milk</span><span class="swatch-hex">#FAF6F0</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#2D6A4F"></div><span class="swatch-name">Ready</span><span class="swatch-hex">#2D6A4F</span></div>
+
+    <!-- RIGHT 3 PHONES -->
+    <div class="three-phones-row">
+
+      <!-- SCREEN 1: PRODUCT DETAIL / CUSTOMIZER -->
+      <div class="phone-col">
+        <div class="phone-title">A. Drink Customizer</div>
+        <div class="phone-chassis" style="background:#FFFFFF;">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="padding-bottom:12mm;">
+            <!-- Top bar -->
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-weight:800; font-size:5.5px; color:#20140D;">‹ BACK</span>
+              <span style="font-size:6px;">❤️</span>
+            </div>
+
+            <!-- Hero Coffee Art -->
+            <div style="text-align:center; padding:1mm 0;">
+              <div style="width:18mm; height:18mm; background:radial-gradient(circle, #F8EFE4 0%, #EFE1D0 100%); border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:12px; box-shadow:0 6px 14px rgba(196,131,61,0.18);">
+                ☕
+              </div>
+              <div style="font-size:7px; font-weight:900; color:#20140D; margin-top:1.5mm;">Salted Caramel Macchiato</div>
+              <div style="font-size:4px; color:#8C7769; margin-top:0.5mm;">Espresso layered over cold vanilla oat milk</div>
+            </div>
+
+            <!-- Size Selector -->
+            <div>
+              <div style="font-size:4.5px; font-weight:800; color:#20140D; margin-bottom:1mm;">CUP SIZE</div>
+              <div style="display:flex; gap:1.2mm; background:#F7EFE7; padding:0.8mm; border-radius:5px;">
+                <div style="flex:1; text-align:center; padding:1.2mm; font-size:4.2px; font-weight:700; color:#6C594C;">S (8oz)</div>
+                <div style="flex:1; text-align:center; padding:1.2mm; font-size:4.2px; font-weight:800; background:#20140D; color:#FFF; border-radius:4px;">R (12oz)</div>
+                <div style="flex:1; text-align:center; padding:1.2mm; font-size:4.2px; font-weight:700; color:#6C594C;">L (16oz)</div>
+              </div>
+            </div>
+
+            <!-- Milk Selector -->
+            <div>
+              <div style="font-size:4.5px; font-weight:800; color:#20140D; margin-bottom:1mm;">MILK SELECTION</div>
+              <div style="display:flex; gap:1mm;">
+                <span class="chip" style="background:#20140D; color:#FFF; padding:1.4px 4.5px;">Whole Milk</span>
+                <span class="chip" style="background:#F7EFE7; color:#4A382C; padding:1.4px 4.5px;">Oat (+120)</span>
+                <span class="chip" style="background:#F7EFE7; color:#4A382C; padding:1.4px 4.5px;">Almond</span>
+              </div>
+            </div>
+
+            <!-- Sweetness -->
+            <div style="background:#FBF8F3; border:0.5px solid #EAE0D6; border-radius:5px; padding:1.8mm;">
+              <div style="display:flex; justify-content:space-between; font-size:4.2px; font-weight:700;">
+                <span>Sweetness Level</span>
+                <span style="color:#C4833D; font-weight:800;">50% Half Sweet</span>
+              </div>
+              <div style="height:1.5mm; background:#EAE0D6; border-radius:2px; margin-top:1.2mm; position:relative;">
+                <div style="width:50%; height:100%; background:#C4833D; border-radius:2px;"></div>
+              </div>
+            </div>
+
+            <!-- Sticky Bottom CTA Bar -->
+            <div style="margin-top:auto;">
+              <div class="cta-btn" style="background:#20140D; color:#FFFFFF; font-size:5.5px; padding:2.2mm;">
+                Add to Cup • PKR 520
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 2: CART & EXPRESS PICKUP -->
+      <div class="phone-col">
+        <div class="phone-title">B. Express Checkout</div>
+        <div class="phone-chassis" style="background:#FAF7F2;">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="padding-bottom:12mm;">
+            <div style="font-size:7px; font-weight:900; color:#20140D;">My Order</div>
+
+            <!-- Mode Selector -->
+            <div style="display:flex; background:#EDE1D3; border-radius:5px; padding:0.8mm;">
+              <div style="flex:1; background:#20140D; color:#FFF; text-align:center; padding:1mm; font-weight:800; font-size:4.5px; border-radius:4px;">Pickup (12m)</div>
+              <div style="flex:1; text-align:center; padding:1mm; font-weight:700; font-size:4.5px; color:#5A473B;">Dine-In Table</div>
+              <div style="flex:1; text-align:center; padding:1mm; font-weight:700; font-size:4.5px; color:#5A473B;">Courier</div>
+            </div>
+
+            <!-- Cart Items -->
+            <div class="bento-card" style="background:#FFFFFF; border:0.5px solid #EAE0D6;">
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:800;">
+                <span>1× Salted Caramel Macchiato</span>
+                <span>PKR 520</span>
+              </div>
+              <div style="font-size:3.8px; color:#8C7769; margin-top:0.5mm;">Regular • Whole Milk • 50% Sugar</div>
+              <div style="border-top:0.5px solid #F0E6DC; margin:1.2mm 0;"></div>
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:800;">
+                <span>1× Warm Almond Croissant</span>
+                <span>PKR 280</span>
+              </div>
+              <div style="font-size:3.8px; color:#8C7769; margin-top:0.5mm;">Toasted & warm</div>
+            </div>
+
+            <!-- Barista Tip -->
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:4.2px; font-weight:700; color:#6C594C;">Tip Barista:</span>
+              <div style="display:flex; gap:1mm;">
+                <span class="chip" style="background:#EFE6DD; color:#5C4638;">PKR 50</span>
+                <span class="chip" style="background:#20140D; color:#FFF;">PKR 100</span>
+                <span class="chip" style="background:#EFE6DD; color:#5C4638;">PKR 150</span>
+              </div>
+            </div>
+
+            <!-- Total Card -->
+            <div class="bento-card" style="background:#FFFFFF; border:0.5px solid #EAE0D6; margin-top:auto;">
+              <div style="display:flex; justify-content:space-between; font-size:4.5px; color:#8C7769;">
+                <span>Subtotal</span><span>PKR 800</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size:4.5px; color:#8C7769; margin-top:0.5mm;">
+                <span>Barista Tip</span><span>PKR 100</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size:6px; font-weight:900; color:#20140D; margin-top:1.2mm; border-top:0.5px solid #F0E6DC; padding-top:1mm;">
+                <span>Total Payable</span><span style="color:#C4833D;">PKR 900</span>
+              </div>
+              <div class="cta-btn" style="background:#C4833D; color:#FFFFFF; font-size:5.5px; margin-top:1.5mm;">
+                Pay with Coffee Wallet ➔
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 3: LIVE BREW TRACKER & QR PASS -->
+      <div class="phone-col">
+        <div class="phone-title">C. Live Brew Pass</div>
+        <div class="phone-chassis" style="background:#FFFFFF;">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div><div class="island-pill" style="background:#2D6A4F;"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="text-align:center; padding-bottom:12mm;">
+            <span class="chip" style="background:#EBF3EE; color:#2D6A4F; font-size:4.5px; align-self:center; font-weight:800;">● IN PREPARATION</span>
+            
+            <div style="width:16mm; height:16mm; border-radius:50%; background:#FAF7F2; margin:1mm auto; display:flex; align-items:center; justify-content:center; border:2px solid #C4833D; position:relative;">
+              <span style="font-size:10px;">☕</span>
+            </div>
+            
+            <div style="font-size:7px; font-weight:900; color:#20140D;">Grinding & Pulling Shots</div>
+            <div style="font-size:4px; color:#8C7769; margin-top:0.5mm;">Barista Ali is preparing your order</div>
+
+            <!-- Progress Timeline -->
+            <div style="display:flex; justify-content:center; gap:1.2mm; margin:1.5mm 0;">
+              <div style="width:6mm; height:1.2mm; background:#2D6A4F; border-radius:1mm;"></div>
+              <div style="width:6mm; height:1.2mm; background:#2D6A4F; border-radius:1mm;"></div>
+              <div style="width:6mm; height:1.2mm; background:#EAE0D6; border-radius:1mm;"></div>
+            </div>
+
+            <!-- Scannable Pickup Pass -->
+            <div class="bento-card" style="background:#FBF8F3; border:1px dashed #C4833D; padding:2mm;">
+              <div style="font-size:4px; font-weight:800; color:#8C7769; text-transform:uppercase;">ORDER PICKUP PASS</div>
+              <div style="font-size:10px; font-weight:900; color:#20140D; margin-top:0.5mm;">#48</div>
+              <div style="width:18mm; height:5mm; background:#20140D; margin:1.2mm auto; border-radius:2px; display:flex; align-items:center; justify-content:center; color:#FFF; font-family:monospace; font-size:4px;">
+                |||| | ||||| || ||||
+              </div>
+              <div style="font-size:3.8px; color:#8C7769;">Show screen at pickup counter</div>
+            </div>
+
+            <div class="cta-btn" style="background:#FAF7F2; border:1px solid #EAE0D6; color:#20140D; font-size:4.8px; margin-top:auto;">
+              Add to Apple / Google Wallet
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
+
   </div>
 
-  <div class="screen-labels">
-    <div class="screen-label">1. Home Screen</div>
-    <div class="screen-label">2. Customizer</div>
-    <div class="screen-label">3. Cart & Pickup</div>
-    <div class="screen-label">4. Brew Tracker</div>
-    <div class="screen-label">5. Barista KDS</div>
-  </div>
-
-  <div class="phone-row">
-
-    <!-- 1. HOME -->
-    <div class="phone" style="background:#FAF6F0;">
-      <div class="p-status" style="color:#20120B;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div><div style="font-size:3.8px; color:#8C7667;">GOOD MORNING</div><div style="font-size:6px; font-weight:800; color:#20120B;">Hamza ☕</div></div>
-          <span style="font-size:4px; background:#EDE3D8; padding:1px 3px; border-radius:3px; font-weight:700;">Counter #2</span>
-        </div>
-        <div class="card" style="background:#20120B; color:#FFFFFF;">
-          <span class="badge" style="background:#C68642; color:#FFFFFF;">YOUR USUAL</span>
-          <div style="font-size:5px; font-weight:700; margin-top:0.8mm;">Iced Vanilla Oat Latte</div>
-          <div style="font-size:3.8px; color:#D2B8A3;">Large • Oat Milk • 2 Pumps Vanilla</div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.2mm;">
-            <span style="font-size:5px; font-weight:800;">PKR 540</span>
-            <span class="btn" style="background:#C68642; color:#FFFFFF; padding:0.8mm 1.6mm; font-size:3.8px;">Reorder</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:1mm;">
-          <span class="badge" style="background:#C68642; color:#FFFFFF;">Hot</span>
-          <span class="badge" style="background:#EDE3D8; color:#3E291C;">Iced</span>
-          <span class="badge" style="background:#EDE3D8; color:#3E291C;">Pastry</span>
-        </div>
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #EAE0D6; display:flex; gap:1.2mm; align-items:center;">
-          <div style="width:6mm; height:6mm; background:#F2E9DE; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:5px;">☕</div>
-          <div style="flex:1;">
-            <div style="font-weight:700; font-size:4.5px;">Spanish Latte</div>
-            <div style="font-size:3.5px; color:#8C7667;">Sweet condensed milk</div>
-            <div style="font-weight:800; font-size:4.2px; color:#C68642;">PKR 490</div>
-          </div>
-          <span style="background:#20120B; color:#FFFFFF; border-radius:50%; width:3.5mm; height:3.5mm; display:flex; align-items:center; justify-content:center; font-size:3.8px;">+</span>
-        </div>
-      </div>
-      <div class="p-nav"><div class="p-nav-item active" style="color:#20120B;"><span>☕</span>Home</div><div class="p-nav-item"><span>📖</span>Menu</div><div class="p-nav-item"><span>🏷️</span>Wallet</div><div class="p-nav-item"><span>👤</span>Profile</div></div>
-    </div>
-
-    <!-- 2. CUSTOMIZER -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#20120B;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-size:4.5px; font-weight:700; color:#8C7667;">‹ BACK</div>
-        <div style="text-align:center;">
-          <div style="width:14mm; height:14mm; background:#F5EBE1; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:10px;">☕</div>
-          <div style="font-weight:800; font-size:6px; color:#20120B; margin-top:1mm;">Caramel Macchiato</div>
-          <div style="font-size:3.8px; color:#8C7667;">Fresh espresso layered over vanilla milk</div>
-        </div>
-        <!-- Size Selector -->
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#20120B; margin-bottom:0.5mm;">CUP SIZE</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#EDE3D8; color:#3E291C; flex:1; text-align:center;">S (8oz)</span>
-            <span class="badge" style="background:#C68642; color:#FFFFFF; flex:1; text-align:center;">R (12oz)</span>
-            <span class="badge" style="background:#EDE3D8; color:#3E291C; flex:1; text-align:center;">L (16oz)</span>
-          </div>
-        </div>
-        <!-- Milk -->
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#20120B; margin-bottom:0.5mm;">MILK SELECTION</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#C68642; color:#FFFFFF;">Dairy</span>
-            <span class="badge" style="background:#EDE3D8; color:#3E291C;">Oat +120</span>
-            <span class="badge" style="background:#EDE3D8; color:#3E291C;">Almond</span>
-          </div>
-        </div>
-        <!-- Sweetness -->
-        <div style="background:#FAF6F0; padding:1.5mm; border-radius:3px;">
-          <div style="display:flex; justify-content:space-between; font-size:3.8px;">
-            <span>Sweetness Level</span><span style="font-weight:700; color:#C68642;">50% Half Sweet</span>
-          </div>
-        </div>
-        <div class="btn" style="background:#20120B; color:#FFFFFF; margin-top:auto;">Add to Bag • PKR 520</div>
-      </div>
-    </div>
-
-    <!-- 3. CART & PICKUP -->
-    <div class="phone" style="background:#FAF6F0;">
-      <div class="p-status" style="color:#20120B;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-weight:800; font-size:6px; color:#20120B;">Checkout</div>
-        <!-- Mode Switcher -->
-        <div style="background:#EAE0D6; border-radius:4px; padding:0.8mm; display:flex;">
-          <div style="flex:1; background:#20120B; color:#FFFFFF; text-align:center; border-radius:3px; padding:1mm; font-weight:800; font-size:4px;">Pickup (15m)</div>
-          <div style="flex:1; text-align:center; padding:1mm; font-weight:700; font-size:4px; color:#6E5647;">Dine-In Table</div>
-          <div style="flex:1; text-align:center; padding:1mm; font-weight:700; font-size:4px; color:#6E5647;">Delivery</div>
-        </div>
-        <!-- Order Items -->
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #EAE0D6;">
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Caramel Macchiato</span><span>PKR 520</span>
-          </div>
-          <div style="font-size:3.6px; color:#8C7667;">Regular • Oat Milk • 50% Sugar</div>
-          <div style="border-top:0.5px solid #EEE; margin:1mm 0;"></div>
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Butter Croissant</span><span>PKR 250</span>
-          </div>
-        </div>
-        <!-- Tip -->
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-size:3.8px; color:#8C7667;">Barista Tip:</span>
-          <div style="display:flex; gap:0.8mm;">
-            <span class="badge" style="background:#EDE3D8; color:#3E291C;">PKR 50</span>
-            <span class="badge" style="background:#C68642; color:#FFFFFF;">PKR 100</span>
-          </div>
-        </div>
-        <!-- Total -->
-        <div style="background:#FFFFFF; padding:1.5mm; border-radius:3px; border:0.5px solid #EAE0D6; margin-top:auto;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:5px;">
-            <span>Total Payable</span><span style="color:#C68642;">PKR 870</span>
-          </div>
-          <div class="btn" style="background:#20120B; color:#FFFFFF; margin-top:1mm;">Pay with Coffee Wallet</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 4. BREW TRACKER -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#20120B;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body" style="text-align:center;">
-        <span class="badge" style="background:#EBF3EE; color:#2D6A4F; font-size:4.5px; align-self:center;">ORDER #48 • IN PREPARATION</span>
-        <div style="width:12mm; height:12mm; background:#FAF6F0; border-radius:50%; margin:1.5mm auto; display:flex; align-items:center; justify-content:center; font-size:9px;">☕</div>
-        <div style="font-weight:800; font-size:6px; color:#20120B;">Grinding & Pulling Shots</div>
-        <div style="font-size:4px; color:#8C7667; margin-top:0.5mm;">Barista Ali is crafting your drink</div>
-        <!-- Stepper -->
-        <div style="display:flex; justify-content:center; gap:1mm; margin:2mm 0;">
-          <div style="width:5mm; height:1.2mm; background:#2D6A4F; border-radius:1mm;"></div>
-          <div style="width:5mm; height:1.2mm; background:#2D6A4F; border-radius:1mm;"></div>
-          <div style="width:5mm; height:1.2mm; background:#EAE0D6; border-radius:1mm;"></div>
-        </div>
-        <!-- QR Pick Code -->
-        <div style="background:#FAF6F0; border:1px dashed #C68642; border-radius:4px; padding:2mm; margin:1mm 0;">
-          <div style="width:11mm; height:11mm; background:#20120B; margin:0 auto; display:flex; align-items:center; justify-content:center; color:#FFF; font-size:5px;">[ QR ]</div>
-          <div style="font-weight:800; font-size:5px; color:#20120B; margin-top:1mm;">SCAN AT COUNTER</div>
-          <div style="font-size:3.5px; color:#8C7667;">Ready in ~6 minutes</div>
-        </div>
-        <div class="btn" style="background:#EDE3D8; color:#3E291C; font-size:4px;">View Full Receipt</div>
-      </div>
-    </div>
-
-    <!-- 5. BARISTA KDS -->
-    <div class="phone" style="background:#F2EBE3;">
-      <div class="p-status" style="color:#20120B;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-weight:800; font-size:5.5px; color:#20120B;">BARISTA KDS</span>
-          <span class="badge" style="background:#2D6A4F; color:#FFFFFF;">4 QUEUED</span>
-        </div>
-        <!-- Ticket 1 -->
-        <div class="card" style="background:#FFFFFF; border-left:2.5px solid #C68642; border-radius:3px;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:4.8px;">
-            <span>#48 • Hamza</span><span style="color:#C68642;">Pickup (2m)</span>
-          </div>
-          <div style="font-weight:700; font-size:4.2px; margin-top:0.8mm;">1× Iced Caramel Macchiato</div>
-          <div style="font-size:3.5px; color:#8C7667;">• Reg • Oat Milk • 50% Sugar</div>
-          <div style="font-weight:700; font-size:4.2px;">1× Butter Croissant (Warmed)</div>
-          <div class="btn" style="background:#2D6A4F; color:#FFFFFF; margin-top:1mm; padding:0.8mm 1mm; font-size:3.8px;">Mark Ready ➔</div>
-        </div>
-        <!-- Ticket 2 -->
-        <div class="card" style="background:#FFFFFF; border-left:2.5px solid #20120B; border-radius:3px;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:4.8px;">
-            <span>#49 • Table 3</span><span style="color:#8C7667;">Dine-In</span>
-          </div>
-          <div style="font-weight:700; font-size:4.2px; margin-top:0.8mm;">2× Flat White (Dairy)</div>
-          <div class="btn" style="background:#EDE3D8; color:#3E291C; margin-top:1mm; padding:0.8mm 1mm; font-size:3.8px;">Start Brewing</div>
-        </div>
-      </div>
-      <div class="p-nav" style="background:#20120B; color:#FFFFFF;"><div class="p-nav-item active" style="color:#C68642;"><span>📋</span>Orders</div><div class="p-nav-item"><span>📦</span>Stock</div><div class="p-nav-item"><span>📊</span>Stats</div></div>
-    </div>
-
-  </div>
-
-  <div class="page-footer">
-    <span>Theme 1: Velvet Espresso · End-to-End Screen Suite</span>
-    <span>Page 2 of 6</span>
+  <div class="footer-bar">
+    <span>Theme 1: Atelier Roast · Architectural Minimalist Flow</span>
+    <span>Page 2 of 5</span>
   </div>
 </div>
 
 
 <!-- ═════════════════════════════════════════════════════════════
-     PAGE 3: THEME 2 DETAIL (MATCHA & OAT)
+     PAGE 3: THEME 2 "AMBER VELVET" (STARBUCKS RESERVE / DARK MODE)
 ═════════════════════════════════════════════════════════════ -->
-<div class="page">
-  <div class="page-header">
-    <div class="header-left">
-      <h1>THEME 2 · MATCHA & OAT (MINIMALIST CAFE)</h1>
-      <p>Clean Tokyo & Scandinavian organic tea & pour-over bar. Forest sage, calming oat creams, and generous breathing room.</p>
+<div class="page dark-canvas">
+  <div class="top-bar">
+    <div>
+      <div class="brand-title">
+        ⚡ THEME 2: AMBER VELVET · STARBUCKS RESERVE / DARK MODE
+        <span class="brand-pill">Night Lounge Luxury</span>
+      </div>
+      <div class="top-subtitle">Deep obsidian roast, burnished copper glow, frosted smoke glassmorphism, and high-contrast night aesthetics.</div>
     </div>
-    <div class="header-tag">Zen Organic Vibe</div>
+    <div class="meta-tag">DARK EXPERIENCE SUITE</div>
   </div>
 
-  <div class="theme-spec">
-    <div class="theme-title-area">
-      <h2>Matcha & Oat Brand Tokens</h2>
-      <p><b>Mood:</b> Calming, modern, wholesome, conscious living.<br/>
-         <b>Shapes:</b> Minimal pill chips, fine 0.5px slate borders, high legibility.<br/>
-         <b>Best for:</b> Ceremonial matcha cafes, pour-over specialty bars, gluten-free vegan bakeries.</p>
+  <div class="showcase-layout">
+    
+    <!-- LEFT SPEC -->
+    <div class="spec-column">
+      <span class="spec-badge" style="background:#2A1B12; color:#FF9A3C;">OLED DARK LUXURY</span>
+      <h2 class="spec-h2" style="color:#FFFFFF;">Designed for Night Owls & Espresso Connoisseurs.</h2>
+      <p class="spec-p">
+        Dark mode is proven to increase late-afternoon and evening dwell time. Deep blacks save battery on OLED screens, while glowing amber CTAs deliver instant visual hierarchy.
+      </p>
+
+      <div class="token-box">
+        <div style="font-size:6.5px; font-weight:800; text-transform:uppercase; color:#FF9A3C;">Dark Token Palette</div>
+        <div class="token-grid">
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#110C09;"></div>
+            <span style="font-weight:700;">Obsidian</span>
+            <span class="swatch-hex">#110C09</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#FF9A3C;"></div>
+            <span style="font-weight:700;">Amber Neon</span>
+            <span class="swatch-hex">#FF9A3C</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#221812;"></div>
+            <span style="font-weight:700;">Dark Mocha</span>
+            <span class="swatch-hex">#221812</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#00E676;"></div>
+            <span style="font-weight:700;">Live Pulse</span>
+            <span class="swatch-hex">#00E676</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="feature-list">
+        <div class="feature-item">
+          <div class="feature-bullet" style="background:#FF9A3C; color:#110C09;">1</div>
+          <div><b>Reserve Roast Selection:</b> Single-origin beans from Colombia, Ethiopia, and Sumatra with sensory tasting notes.</div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-bullet" style="background:#FF9A3C; color:#110C09;">2</div>
+          <div><b>Table QR Scan & Pay:</b> Dine-in guests scan the table NFC/QR tag and pay instantly via Apple Pay or stored card.</div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-bullet" style="background:#FF9A3C; color:#110C09;">3</div>
+          <div><b>Barista KDS Live Sync:</b> Baristas receive instant auditory and visual chimes when complex recipes are submitted.</div>
+        </div>
+      </div>
     </div>
-    <div class="swatches">
-      <div class="swatch"><div class="swatch-color" style="background:#284B3D"></div><span class="swatch-name">Matcha</span><span class="swatch-hex">#284B3D</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#5C7C6E"></div><span class="swatch-name">Sage</span><span class="swatch-hex">#5C7C6E</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#EADBCE"></div><span class="swatch-name">Oat</span><span class="swatch-hex">#EADBCE</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#F7F9F8"></div><span class="swatch-name">Surface</span><span class="swatch-hex">#F7F9F8</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#242A27"></div><span class="swatch-name">Slate</span><span class="swatch-hex">#242A27</span></div>
+
+    <!-- 3 DARK PHONES -->
+    <div class="three-phones-row">
+
+      <!-- DARK SCREEN 1: RESERVE BUILDER -->
+      <div class="phone-col">
+        <div class="phone-title">A. Cold Brew Customizer</div>
+        <div class="phone-chassis dark-theme">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="padding-bottom:12mm;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-weight:800; font-size:5.5px; color:#A89284;">‹ BACK</span>
+              <span style="font-size:6px; color:#FF9A3C;">⚡</span>
+            </div>
+
+            <div style="text-align:center; padding:1mm 0;">
+              <div style="width:18mm; height:18mm; background:#241812; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:12px; border:1.5px solid #FF9A3C;">
+                ⚡
+              </div>
+              <div style="font-size:7px; font-weight:900; color:#FFFFFF; margin-top:1.5mm;">Smoked Oak Nitro Cold Brew</div>
+              <div style="font-size:4px; color:#A89284; margin-top:0.5mm;">20-Hour cold steeped single origin</div>
+            </div>
+
+            <!-- Nitro Tap Option -->
+            <div class="bento-card" style="background:#1C1410; border:1px solid rgba(255,154,60,0.3);">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <div>
+                  <div style="font-size:4.8px; font-weight:800; color:#FFFFFF;">Nitro Cascade Pull</div>
+                  <div style="font-size:3.8px; color:#A89284;">Infused pure nitrogen foam head</div>
+                </div>
+                <div style="width:7mm; height:3.8mm; background:#FF9A3C; border-radius:10px; position:relative;">
+                  <div style="width:3mm; height:3mm; background:#110C09; border-radius:50%; position:absolute; right:0.4mm; top:0.4mm;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Ice Level -->
+            <div>
+              <div style="font-size:4.5px; font-weight:800; color:#FF9A3C; margin-bottom:1mm;">ICE PROPORTION</div>
+              <div style="display:flex; gap:1.2mm;">
+                <span class="chip" style="background:#261B14; color:#A89284;">No Ice</span>
+                <span class="chip" style="background:#FF9A3C; color:#110C09; font-weight:900;">Light Ice</span>
+                <span class="chip" style="background:#261B14; color:#A89284;">Extra Cold</span>
+              </div>
+            </div>
+
+            <div class="cta-btn" style="background:#FF9A3C; color:#110C09; font-size:5.5px; font-weight:900; margin-top:auto;">
+              Add To Order • PKR 620
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DARK SCREEN 2: TABLE DINE-IN CHECKOUT -->
+      <div class="phone-col">
+        <div class="phone-title">B. Table QR Checkout</div>
+        <div class="phone-chassis dark-theme">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="padding-bottom:12mm;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div style="font-size:7px; font-weight:900; color:#FFFFFF;">Table #4 Order</div>
+              <span class="chip" style="background:#291C14; color:#FF9A3C;">DINE-IN</span>
+            </div>
+
+            <div class="bento-card" style="background:#1B130E; border:1px solid #2F2119;">
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:800; color:#FFF;">
+                <span>1× Smoked Oak Cold Brew</span><span>PKR 620</span>
+              </div>
+              <div style="font-size:3.8px; color:#A89284;">Nitro Pull • Light Ice</div>
+              <div style="border-top:0.5px solid #2E2018; margin:1.2mm 0;"></div>
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:800; color:#FFF;">
+                <span>1× Dark Truffle Tart</span><span>PKR 350</span>
+              </div>
+            </div>
+
+            <!-- Table Service Note -->
+            <div class="bento-card" style="background:#16100C; border:1px solid #2B1E17; font-size:4.2px; color:#A89284;">
+              📍 Barista will serve your order directly to <b>Table #4</b> once ready.
+            </div>
+
+            <div class="bento-card" style="background:#1B130E; border:1px solid #2F2119; margin-top:auto;">
+              <div style="display:flex; justify-content:space-between; font-size:6px; font-weight:900; color:#FFFFFF;">
+                <span>Total Amount</span><span style="color:#FF9A3C;">PKR 970</span>
+              </div>
+              <div class="cta-btn" style="background:#FF9A3C; color:#110C09; font-size:5.5px; font-weight:900; margin-top:1.5mm;">
+                1-Tap Apple / Card Pay ➔
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- DARK SCREEN 3: BARISTA KDS (DARK) -->
+      <div class="phone-col">
+        <div class="phone-title">C. Live Barista Queue</div>
+        <div class="phone-chassis dark-theme" style="background:#0D0907;">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div><div class="island-pill" style="background:#00E676;"></div></div>
+            <div class="status-icons">KDS</div>
+          </div>
+          <div class="screen-content" style="padding-bottom:12mm;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <div style="font-size:6.5px; font-weight:900; color:#FF9A3C;">ESPRESSO BAR KDS</div>
+              <span class="chip" style="background:#00E676; color:#000; font-weight:900;">2 PENDING</span>
+            </div>
+
+            <!-- Ticket Card 1 -->
+            <div class="bento-card" style="background:#1A130E; border-left:3px solid #FF9A3C;">
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:900; color:#FFF;">
+                <span>#79 • Table 4</span><span style="color:#FF9A3C;">Just Now</span>
+              </div>
+              <div style="font-size:4.8px; font-weight:800; color:#FFF; margin-top:1mm;">1× Smoked Oak Cold Brew</div>
+              <div style="font-size:3.8px; color:#A89284;">• Nitro Pull • Light Ice</div>
+              <div style="font-size:4.8px; font-weight:800; color:#FFF; margin-top:0.8mm;">1× Dark Truffle Tart</div>
+              <div class="cta-btn" style="background:#FF9A3C; color:#110C09; padding:1.2mm; font-size:4.5px; font-weight:900; margin-top:1.5mm;">
+                Mark Ready for Table ➔
+              </div>
+            </div>
+
+            <!-- Ticket Card 2 -->
+            <div class="bento-card" style="background:#16100C; border-left:3px solid #6C5446;">
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:900; color:#A89284;">
+                <span>#80 • Counter</span><span>3m ago</span>
+              </div>
+              <div style="font-size:4.8px; font-weight:800; color:#FFF; margin-top:1mm;">2× Cortado (Whole Milk)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
+
   </div>
 
-  <div class="screen-labels">
-    <div class="screen-label">1. Home Screen</div>
-    <div class="screen-label">2. Customizer</div>
-    <div class="screen-label">3. Cart & Pickup</div>
-    <div class="screen-label">4. Brew Tracker</div>
-    <div class="screen-label">5. Barista KDS</div>
-  </div>
-
-  <div class="phone-row">
-    <!-- Home -->
-    <div class="phone" style="background:#F7F9F8;">
-      <div class="p-status" style="color:#284B3D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div><div style="font-size:3.8px; color:#5D756A;">ORGANIC BREWS</div><div style="font-size:6px; font-weight:800; color:#284B3D;">Hiba 🌿</div></div>
-          <span style="font-size:4px; background:#E5EEE8; color:#284B3D; padding:1px 3px; border-radius:3px; font-weight:700;">Punch 6/8</span>
-        </div>
-        <div class="card" style="background:#284B3D; color:#FFFFFF;">
-          <span class="badge" style="background:#5C7C6E; color:#FFFFFF;">FAVORITE CUP</span>
-          <div style="font-size:5px; font-weight:700; margin-top:0.8mm;">Iced Ceremonial Matcha</div>
-          <div style="font-size:3.8px; color:#C4D9CF;">Oat Milk • Uji Kyoto Harvest</div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.2mm;">
-            <span style="font-size:5px; font-weight:800;">PKR 580</span>
-            <span class="btn" style="background:#FFFFFF; color:#284B3D; padding:0.8mm 1.6mm; font-size:3.8px;">Reorder</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:1mm;">
-          <span class="badge" style="background:#284B3D; color:#FFFFFF;">Matcha</span>
-          <span class="badge" style="background:#E5EEE8; color:#284B3D;">Pour Over</span>
-          <span class="badge" style="background:#E5EEE8; color:#284B3D;">Vegan</span>
-        </div>
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #D5E2DC; display:flex; gap:1.2mm; align-items:center;">
-          <div style="width:6mm; height:6mm; background:#EBF2ED; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:5px;">🍵</div>
-          <div style="flex:1;">
-            <div style="font-weight:700; font-size:4.5px; color:#284B3D;">Matcha Cloud Cold Brew</div>
-            <div style="font-size:3.5px; color:#5D756A;">Cascara syrup foam</div>
-            <div style="font-weight:800; font-size:4.2px; color:#284B3D;">PKR 540</div>
-          </div>
-          <span style="background:#284B3D; color:#FFFFFF; border-radius:50%; width:3.5mm; height:3.5mm; display:flex; align-items:center; justify-content:center; font-size:3.8px;">+</span>
-        </div>
-      </div>
-      <div class="p-nav"><div class="p-nav-item active" style="color:#284B3D;"><span>🍵</span>Home</div><div class="p-nav-item"><span>📖</span>Menu</div><div class="p-nav-item"><span>🎟️</span>Pass</div><div class="p-nav-item"><span>👤</span>Profile</div></div>
-    </div>
-
-    <!-- Customizer -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#284B3D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-size:4.5px; font-weight:700; color:#5D756A;">‹ BACK</div>
-        <div style="text-align:center;">
-          <div style="width:14mm; height:14mm; background:#EDF4F0; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:10px;">🍵</div>
-          <div style="font-weight:800; font-size:6px; color:#284B3D; margin-top:1mm;">Yuzu Matcha Tonic</div>
-          <div style="font-size:3.8px; color:#5D756A;">Japanese citrus with sparkling soda</div>
-        </div>
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#284B3D; margin-bottom:0.5mm;">SERVING SIZE</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#E5EEE8; color:#284B3D; flex:1; text-align:center;">Standard (12oz)</span>
-            <span class="badge" style="background:#284B3D; color:#FFFFFF; flex:1; text-align:center;">Grande (16oz)</span>
-          </div>
-        </div>
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#284B3D; margin-bottom:0.5mm;">SWEETENER</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#284B3D; color:#FFFFFF;">Raw Agave</span>
-            <span class="badge" style="background:#E5EEE8; color:#284B3D;">No Sugar</span>
-          </div>
-        </div>
-        <div class="btn" style="background:#284B3D; color:#FFFFFF; margin-top:auto;">Add to Cart • PKR 590</div>
-      </div>
-    </div>
-
-    <!-- Cart -->
-    <div class="phone" style="background:#F7F9F8;">
-      <div class="p-status" style="color:#284B3D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-weight:800; font-size:6px; color:#284B3D;">Review Order</div>
-        <div style="background:#E2EDE6; border-radius:4px; padding:0.8mm; display:flex;">
-          <div style="flex:1; background:#284B3D; color:#FFFFFF; text-align:center; border-radius:3px; padding:1mm; font-weight:800; font-size:4px;">Counter Pickup</div>
-          <div style="flex:1; text-align:center; padding:1mm; font-weight:700; font-size:4px; color:#4B6458;">Table Scan</div>
-        </div>
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #D5E2DC;">
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Yuzu Matcha Tonic</span><span>PKR 590</span>
-          </div>
-          <div style="font-size:3.6px; color:#5D756A;">Grande • Agave Sweetened</div>
-          <div style="border-top:0.5px solid #EEE; margin:1mm 0;"></div>
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Vegan Matcha Cookie</span><span>PKR 220</span>
-          </div>
-        </div>
-        <div style="background:#FFFFFF; padding:1.5mm; border-radius:3px; border:0.5px solid #D5E2DC; margin-top:auto;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:5px;">
-            <span>Total Payable</span><span style="color:#284B3D;">PKR 810</span>
-          </div>
-          <div class="btn" style="background:#284B3D; color:#FFFFFF; margin-top:1mm;">Confirm & Pay</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tracker -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#284B3D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body" style="text-align:center;">
-        <span class="badge" style="background:#E5EEE8; color:#284B3D; font-size:4.5px; align-self:center;">READY FOR PICKUP</span>
-        <div style="width:12mm; height:12mm; background:#F2F7F4; border-radius:50%; margin:1.5mm auto; display:flex; align-items:center; justify-content:center; font-size:9px;">🍵</div>
-        <div style="font-weight:800; font-size:6px; color:#284B3D;">Your Drink is Ready!</div>
-        <div style="font-size:4px; color:#5D756A; margin-top:0.5mm;">Waiting at Counter Pickup Bar A</div>
-        <div style="background:#F7F9F8; border:1px dashed #284B3D; border-radius:4px; padding:2mm; margin:1.5mm 0;">
-          <div style="font-size:7px; font-weight:800; color:#284B3D;">#52</div>
-          <div style="font-size:4px; color:#5D756A;">Show this number to Barista</div>
-        </div>
-        <div class="btn" style="background:#284B3D; color:#FFFFFF; font-size:4px;">I Have Collected</div>
-      </div>
-    </div>
-
-    <!-- KDS -->
-    <div class="phone" style="background:#EDF3F0;">
-      <div class="p-status" style="color:#284B3D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-weight:800; font-size:5.5px; color:#284B3D;">BARISTA TICKETS</span>
-          <span class="badge" style="background:#284B3D; color:#FFFFFF;">LIVE</span>
-        </div>
-        <div class="card" style="background:#FFFFFF; border-left:2.5px solid #284B3D; border-radius:3px;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:4.8px;">
-            <span>#52 • Hiba</span><span style="color:#284B3D;">Pickup (Ready)</span>
-          </div>
-          <div style="font-weight:700; font-size:4.2px; margin-top:0.8mm;">1× Yuzu Matcha Tonic</div>
-          <div style="font-size:3.5px; color:#5D756A;">• Agave • Grande (16oz)</div>
-          <div class="btn" style="background:#E5EEE8; color:#284B3D; margin-top:1mm; padding:0.8mm 1mm; font-size:3.8px;">Completed ✓</div>
-        </div>
-      </div>
-      <div class="p-nav" style="background:#284B3D; color:#FFFFFF;"><div class="p-nav-item active"><span>📋</span>Active</div><div class="p-nav-item"><span>🍵</span>Inventory</div></div>
-    </div>
-  </div>
-
-  <div class="page-footer">
-    <span>Theme 2: Matcha & Oat · End-to-End Screen Suite</span>
-    <span>Page 3 of 6</span>
+  <div class="footer-bar">
+    <span>Theme 2: Amber Velvet · Starbucks Reserve Night Roastery</span>
+    <span>Page 3 of 5</span>
   </div>
 </div>
 
 
 <!-- ═════════════════════════════════════════════════════════════
-     PAGE 4: THEME 3 DETAIL (CARAMEL ROAST)
+     PAGE 4: THEME 3 "OAT & BOTANICAL" (COPENHAGEN MATCHA)
 ═════════════════════════════════════════════════════════════ -->
-<div class="page">
-  <div class="page-header">
-    <div class="header-left">
-      <h1>THEME 3 · CARAMEL ROAST (WARM BAKERY CAFE)</h1>
-      <p>Cozy neighborhood bakery and espresso roastery. Warm hazelnut, golden butter, and comforting pastry aesthetics.</p>
+<div class="page" style="background:#F4F8F5;">
+  <div class="top-bar">
+    <div>
+      <div class="brand-title">
+        🌿 THEME 3: OAT & BOTANICAL · SCANDINAVIAN CAFE
+        <span class="brand-pill" style="background:#223D32; color:#FFF;">Clean Aesthetic</span>
+      </div>
+      <div class="top-subtitle">Inspired by Blank Street and Copenhagen bakeries. Forest matcha, warm pistachio, oat foam, and eco-friendly rituals.</div>
     </div>
-    <div class="header-tag">Cozy Bakery Vibe</div>
+    <div class="meta-tag">SUSTAINABLE LIFESTYLE</div>
   </div>
 
-  <div class="theme-spec">
-    <div class="theme-title-area">
-      <h2>Caramel Roast Brand Tokens</h2>
-      <p><b>Mood:</b> Welcoming, comforting, appetizing, sweet aroma.<br/>
-         <b>Shapes:</b> 20px generous card curves, peach-tinted surfaces, amber primary CTAs.<br/>
-         <b>Best for:</b> Cafes with strong food/bakery offerings, breakfast crowds, and families.</p>
+  <div class="showcase-layout">
+    
+    <!-- LEFT SPEC -->
+    <div class="spec-column">
+      <span class="spec-badge" style="background:#223D32; color:#D8EADB;">NORDIC LIFESTYLE</span>
+      <h2 class="spec-h2" style="color:#223D32;">Calming, Wholesome, Social.</h2>
+      <p class="spec-p" style="color:#4B6458;">
+        Ideal for organic specialty tea bars, ceremonial matcha, cold-pressed juices, and artisanal sourdough bakeries. The design breathes elegance and wellness.
+      </p>
+
+      <div class="token-box">
+        <div style="font-size:6.5px; font-weight:800; text-transform:uppercase; color:#223D32;">Botanical Palette</div>
+        <div class="token-grid">
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#223D32;"></div>
+            <span style="font-weight:700;">Matcha</span>
+            <span class="swatch-hex">#223D32</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#4A7C68;"></div>
+            <span style="font-weight:700;">Sage</span>
+            <span class="swatch-hex">#4A7C68</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#F4F8F5;"></div>
+            <span style="font-weight:700;">Pistachio</span>
+            <span class="swatch-hex">#F4F8F5</span>
+          </div>
+          <div class="token-swatch">
+            <div class="swatch-box" style="background:#D88B6E;"></div>
+            <span style="font-weight:700;">Berry Pop</span>
+            <span class="swatch-hex">#D88B6E</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="feature-list">
+        <div class="feature-item">
+          <div class="feature-bullet" style="background:#223D32; color:#FFF;">1</div>
+          <div><b>Tumbler Pass Tracking:</b> Rewards customers who bring their own cups with instant discounts and eco-impact stats.</div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-bullet" style="background:#223D32; color:#FFF;">2</div>
+          <div><b>Fresh Bakery Bundles:</b> Cross-sells warm morning pastries (cinnamon buns, sourdough toasts) with intelligent pairing logic.</div>
+        </div>
+        <div class="feature-item">
+          <div class="feature-bullet" style="background:#223D32; color:#FFF;">3</div>
+          <div><b>Tea Grade Certification:</b> Highlights organic single-estate tea origins (Uji, Shizuoka) with brewing temperatures.</div>
+        </div>
+      </div>
     </div>
-    <div class="swatches">
-      <div class="swatch"><div class="swatch-color" style="background:#4E2C1D"></div><span class="swatch-name">Hazelnut</span><span class="swatch-hex">#4E2C1D</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#D9822B"></div><span class="swatch-name">Caramel</span><span class="swatch-hex">#D9822B</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#BF4E30"></div><span class="swatch-name">Terracotta</span><span class="swatch-hex">#BF4E30</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#FFF8EE"></div><span class="swatch-name">Butter</span><span class="swatch-hex">#FFF8EE</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#2E7D32"></div><span class="swatch-name">Done</span><span class="swatch-hex">#2E7D32</span></div>
+
+    <!-- 3 BOTANICAL PHONES -->
+    <div class="three-phones-row">
+
+      <!-- SCREEN 1: MATCHA BUILDER -->
+      <div class="phone-col">
+        <div class="phone-title">A. Matcha Builder</div>
+        <div class="phone-chassis" style="background:#FFFFFF;">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="padding-bottom:12mm;">
+            <div style="font-size:5.5px; font-weight:800; color:#223D32;">‹ BACK</div>
+
+            <div style="text-align:center; padding:1mm 0;">
+              <div style="width:18mm; height:18mm; background:#EBF4F0; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:12px;">
+                🍵
+              </div>
+              <div style="font-size:7px; font-weight:900; color:#223D32; margin-top:1.5mm;">Iced Ceremonial Matcha</div>
+              <div style="font-size:4px; color:#5D7C6F; margin-top:0.5mm;">First harvest Uji green tea with oat milk</div>
+            </div>
+
+            <!-- Grade Badge -->
+            <div class="bento-card" style="background:#EBF4F0; border:1px solid #D1E5DC; display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <div style="font-size:4.8px; font-weight:800; color:#223D32;">Ceremonial Grade A</div>
+                <div style="font-size:3.8px; color:#5D7C6F;">Stone ground, shade grown</div>
+              </div>
+              <span class="chip" style="background:#223D32; color:#FFF;">KYOTO</span>
+            </div>
+
+            <!-- Sweetener -->
+            <div>
+              <div style="font-size:4.5px; font-weight:800; color:#223D32; margin-bottom:1mm;">SWEETENER</div>
+              <div style="display:flex; gap:1.2mm;">
+                <span class="chip" style="background:#223D32; color:#FFF;">Raw Agave</span>
+                <span class="chip" style="background:#EBF4F0; color:#223D32;">Vanilla Bean</span>
+                <span class="chip" style="background:#EBF4F0; color:#223D32;">Unsweetened</span>
+              </div>
+            </div>
+
+            <div class="cta-btn" style="background:#223D32; color:#FFFFFF; font-size:5.5px; font-weight:800; margin-top:auto;">
+              Add to Bag • PKR 580
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 2: BAKERY CROSS-SELL -->
+      <div class="phone-col">
+        <div class="phone-title">B. Bakery Basket</div>
+        <div class="phone-chassis" style="background:#F6F9F7;">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="padding-bottom:12mm;">
+            <div style="font-size:7px; font-weight:900; color:#223D32;">Your Morning Basket</div>
+
+            <div class="bento-card" style="background:#FFFFFF; border:0.5px solid #D1E5DC;">
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:800; color:#223D32;">
+                <span>1× Iced Ceremonial Matcha</span><span>PKR 580</span>
+              </div>
+              <div style="font-size:3.8px; color:#5D7C6F;">Oat Milk • Agave</div>
+              <div style="border-top:0.5px solid #EAEFEA; margin:1.2mm 0;"></div>
+              <div style="display:flex; justify-content:space-between; font-size:5px; font-weight:800; color:#223D32;">
+                <span>1× Cardamom Bun</span><span>PKR 340</span>
+              </div>
+            </div>
+
+            <!-- Eco Tumbler Discount -->
+            <div class="bento-card" style="background:#E4EFE8; border:1px solid #C4DCCE; display:flex; justify-content:space-between; align-items:center;">
+              <span style="font-size:4.2px; font-weight:800; color:#223D32;">🌱 Tumbler Discount Applied</span>
+              <span style="font-size:4.5px; font-weight:900; color:#223D32;">-PKR 50</span>
+            </div>
+
+            <div class="bento-card" style="background:#FFFFFF; border:0.5px solid #D1E5DC; margin-top:auto;">
+              <div style="display:flex; justify-content:space-between; font-size:6px; font-weight:900; color:#223D32;">
+                <span>Total Amount</span><span style="color:#223D32;">PKR 870</span>
+              </div>
+              <div class="cta-btn" style="background:#223D32; color:#FFFFFF; font-size:5.5px; font-weight:800; margin-top:1.5mm;">
+                Place Pickup Order
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCREEN 3: PICKUP READY NOTIFICATION -->
+      <div class="phone-col">
+        <div class="phone-title">C. Pickup Alert</div>
+        <div class="phone-chassis" style="background:#FFFFFF;">
+          <div class="status-row">
+            <span class="status-time">9:41</span>
+            <div class="island"><div class="island-cam"></div><div class="island-pill" style="background:#223D32;"></div></div>
+            <div class="status-icons">5G</div>
+          </div>
+          <div class="screen-content" style="text-align:center; padding-bottom:12mm;">
+            <span class="chip" style="background:#E4EFE8; color:#223D32; font-size:4.5px; align-self:center; font-weight:900;">✓ READY AT BAR</span>
+            
+            <div style="width:16mm; height:16mm; border-radius:50%; background:#F2F8F5; margin:1mm auto; display:flex; align-items:center; justify-content:center; border:2px solid #223D32;">
+              <span style="font-size:10px;">🍵</span>
+            </div>
+
+            <div style="font-size:7px; font-weight:900; color:#223D32;">Your Matcha is Ready!</div>
+            <div style="font-size:4px; color:#5D7C6F; margin-top:0.5mm;">Waiting at Counter Bar B</div>
+
+            <div class="bento-card" style="background:#F6F9F7; border:1px solid #D1E5DC; padding:2mm;">
+              <div style="font-size:4px; font-weight:800; color:#5D7C6F;">PICKUP PASS</div>
+              <div style="font-size:10px; font-weight:900; color:#223D32; margin-top:0.5mm;">#92</div>
+              <div style="font-size:3.8px; color:#5D7C6F; margin-top:0.8mm;">Scanned by Barista Maya</div>
+            </div>
+
+            <div class="cta-btn" style="background:#223D32; color:#FFFFFF; font-size:5px; margin-top:auto;">
+              I Have Collected My Order
+            </div>
+          </div>
+        </div>
+      </div>
+
     </div>
+
   </div>
 
-  <div class="screen-labels">
-    <div class="screen-label">1. Home Screen</div>
-    <div class="screen-label">2. Customizer</div>
-    <div class="screen-label">3. Cart & Pickup</div>
-    <div class="screen-label">4. Brew Tracker</div>
-    <div class="screen-label">5. Barista KDS</div>
-  </div>
-
-  <div class="phone-row">
-    <!-- 1. Home -->
-    <div class="phone" style="background:#FFF9F2;">
-      <div class="p-status" style="color:#4E2C1D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div><div style="font-size:3.8px; color:#8C624D;">WARM BAKERY</div><div style="font-size:6px; font-weight:800; color:#4E2C1D;">Fatima 🥐</div></div>
-          <span style="font-size:4px; background:#FFEAD2; color:#D9822B; padding:1px 3px; border-radius:3px; font-weight:700;">Club Member</span>
-        </div>
-        <div class="card" style="background:#FFEED9; border:1px solid #FCD4A5; color:#4E2C1D;">
-          <span class="badge" style="background:#D9822B; color:#FFFFFF;">BREAKFAST DEALS</span>
-          <div style="font-size:5px; font-weight:700; margin-top:0.8mm;">Hazelnut Cappuccino + Bagel</div>
-          <div style="font-size:3.8px; color:#8C624D;">Cream cheese toasted bagel included</div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.2mm;">
-            <span style="font-size:5px; font-weight:800; color:#D9822B;">PKR 690</span>
-            <span class="btn" style="background:#4E2C1D; color:#FFFFFF; padding:0.8mm 1.6mm; font-size:3.8px;">Add</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:1mm;">
-          <span class="badge" style="background:#D9822B; color:#FFFFFF;">Bakery</span>
-          <span class="badge" style="background:#FFE4C9; color:#4E2C1D;">Coffee</span>
-          <span class="badge" style="background:#FFE4C9; color:#4E2C1D;">Brunch</span>
-        </div>
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #FCD4A5; display:flex; gap:1.2mm; align-items:center;">
-          <div style="width:6mm; height:6mm; background:#FFF1E0; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:5px;">🥐</div>
-          <div style="flex:1;">
-            <div style="font-weight:700; font-size:4.5px; color:#4E2C1D;">Cinnamon Roll</div>
-            <div style="font-size:3.5px; color:#8C624D;">Cream cheese glaze</div>
-            <div style="font-weight:800; font-size:4.2px; color:#D9822B;">PKR 340</div>
-          </div>
-          <span style="background:#D9822B; color:#FFFFFF; border-radius:50%; width:3.5mm; height:3.5mm; display:flex; align-items:center; justify-content:center; font-size:3.8px;">+</span>
-        </div>
-      </div>
-      <div class="p-nav"><div class="p-nav-item active" style="color:#D9822B;"><span>🥐</span>Home</div><div class="p-nav-item"><span>📖</span>Bakery</div><div class="p-nav-item"><span>🎁</span>Deals</div><div class="p-nav-item"><span>👤</span>Account</div></div>
-    </div>
-
-    <!-- 2. Customizer -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#4E2C1D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-size:4.5px; font-weight:700; color:#8C624D;">‹ BACK</div>
-        <div style="text-align:center;">
-          <div style="width:14mm; height:14mm; background:#FFF1E0; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:10px;">☕</div>
-          <div style="font-weight:800; font-size:6px; color:#4E2C1D; margin-top:1mm;">Salted Caramel Latte</div>
-          <div style="font-size:3.8px; color:#8C624D;">Himalayan pink salt with burnt caramel</div>
-        </div>
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#4E2C1D; margin-bottom:0.5mm;">TEMPERATURE</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#D9822B; color:#FFFFFF; flex:1; text-align:center;">Hot ♨️</span>
-            <span class="badge" style="background:#FFE4C9; color:#4E2C1D; flex:1; text-align:center;">Iced 🧊</span>
-          </div>
-        </div>
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#4E2C1D; margin-bottom:0.5mm;">WHIPPED CREAM</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#D9822B; color:#FFFFFF;">Yes, Extra Whip</span>
-            <span class="badge" style="background:#FFE4C9; color:#4E2C1D;">No Whip</span>
-          </div>
-        </div>
-        <div class="btn" style="background:#4E2C1D; color:#FFFFFF; margin-top:auto;">Add to Box • PKR 490</div>
-      </div>
-    </div>
-
-    <!-- 3. Cart -->
-    <div class="phone" style="background:#FFF9F2;">
-      <div class="p-status" style="color:#4E2C1D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-weight:800; font-size:6px; color:#4E2C1D;">Bakery Basket</div>
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #FCD4A5;">
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Salted Caramel Latte</span><span>PKR 490</span>
-          </div>
-          <div style="font-size:3.6px; color:#8C624D;">Hot • Extra Whip</div>
-          <div style="border-top:0.5px solid #EEE; margin:1mm 0;"></div>
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Cinnamon Roll</span><span>PKR 340</span>
-          </div>
-        </div>
-        <div style="background:#FFFFFF; padding:1.5mm; border-radius:3px; border:0.5px solid #FCD4A5; margin-top:auto;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:5px;">
-            <span>Total Payable</span><span style="color:#D9822B;">PKR 830</span>
-          </div>
-          <div class="btn" style="background:#D9822B; color:#FFFFFF; margin-top:1mm;">Order Now</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 4. Tracker -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#4E2C1D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body" style="text-align:center;">
-        <span class="badge" style="background:#FFF1E0; color:#D9822B; font-size:4.5px; align-self:center;">WARMING PASTRIES</span>
-        <div style="width:12mm; height:12mm; background:#FFF9F2; border-radius:50%; margin:1.5mm auto; display:flex; align-items:center; justify-content:center; font-size:9px;">🥐</div>
-        <div style="font-weight:800; font-size:6px; color:#4E2C1D;">Oven & Espresso Bar</div>
-        <div style="font-size:4px; color:#8C624D; margin-top:0.5mm;">Your pastries are warming in the oven</div>
-        <div style="background:#FFF9F2; border:1px dashed #D9822B; border-radius:4px; padding:2mm; margin:1.5mm 0;">
-          <div style="font-size:7px; font-weight:800; color:#D9822B;">ORDER #61</div>
-          <div style="font-size:4px; color:#8C624D;">Ready in ~4 mins</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 5. KDS -->
-    <div class="phone" style="background:#FCEFE1;">
-      <div class="p-status" style="color:#4E2C1D;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-weight:800; font-size:5.5px; color:#4E2C1D;">BAKERY & BAR QUEUE</span>
-          <span class="badge" style="background:#D9822B; color:#FFFFFF;">ACTIVE</span>
-        </div>
-        <div class="card" style="background:#FFFFFF; border-left:2.5px solid #D9822B; border-radius:3px;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:4.8px;">
-            <span>#61 • Fatima</span><span style="color:#D9822B;">4m ago</span>
-          </div>
-          <div style="font-weight:700; font-size:4.2px; margin-top:0.8mm;">1× Salted Caramel Latte (Hot)</div>
-          <div style="font-weight:700; font-size:4.2px;">1× Cinnamon Roll (Warm Up)</div>
-          <div class="btn" style="background:#D9822B; color:#FFFFFF; margin-top:1mm; padding:0.8mm 1mm; font-size:3.8px;">Packed & Ready</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="page-footer">
-    <span>Theme 3: Caramel Roast · End-to-End Screen Suite</span>
-    <span>Page 4 of 6</span>
+  <div class="footer-bar">
+    <span>Theme 3: Oat & Botanical · Blank Street Scandinavian Lifestyle</span>
+    <span>Page 4 of 5</span>
   </div>
 </div>
 
 
 <!-- ═════════════════════════════════════════════════════════════
-     PAGE 5: THEME 4 DETAIL (MIDNIGHT ROAST - DARK MODE)
-═════════════════════════════════════════════════════════════ -->
-<div class="page" style="background:#0D0907; color:#E8DFD8;">
-  <div class="page-header" style="border-color:#261B14;">
-    <div class="header-left">
-      <h1 style="color:#FFFFFF;">THEME 4 · MIDNIGHT ROAST (DARK MODE)</h1>
-      <p style="color:#A38979;">Urban craft coffee bar & late-night espresso lounge. Charcoal beans, neon amber, and high-contrast dark surfaces.</p>
-    </div>
-    <div class="header-tag" style="background:#261B14; color:#FF9A3C;">Dark Mode Exclusive</div>
-  </div>
-
-  <div class="theme-spec" style="background:#15100D; border-color:#2E2018;">
-    <div class="theme-title-area">
-      <h2 style="color:#FFFFFF;">Midnight Roast Brand Tokens</h2>
-      <p style="color:#B0988A;"><b>Mood:</b> Sleek, cyber-craft, late-night focus, tech-forward.<br/>
-         <b>Shapes:</b> 12px tight radii, glowing amber outlines, OLED true black backgrounds.<br/>
-         <b>Best for:</b> Late-night cafes, co-working espresso bars, gaming cafe setups.</p>
-    </div>
-    <div class="swatches">
-      <div class="swatch"><div class="swatch-color" style="background:#100D0B; border-color:#3A261C;"></div><span class="swatch-name" style="color:#E8DFD8;">Black</span><span class="swatch-hex">#100D0B</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#FF9A3C"></div><span class="swatch-name" style="color:#E8DFD8;">Amber</span><span class="swatch-hex">#FF9A3C</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#261C16"></div><span class="swatch-name" style="color:#E8DFD8;">Mocha</span><span class="swatch-hex">#261C16</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#3D2A20"></div><span class="swatch-name" style="color:#E8DFD8;">Roast</span><span class="swatch-hex">#3D2A20</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#00E676"></div><span class="swatch-name" style="color:#E8DFD8;">Online</span><span class="swatch-hex">#00E676</span></div>
-    </div>
-  </div>
-
-  <div class="screen-labels">
-    <div class="screen-label" style="color:#FF9A3C;">1. Home Screen</div>
-    <div class="screen-label" style="color:#FF9A3C;">2. Customizer</div>
-    <div class="screen-label" style="color:#FF9A3C;">3. Cart & Pickup</div>
-    <div class="screen-label" style="color:#FF9A3C;">4. Brew Tracker</div>
-    <div class="screen-label" style="color:#FF9A3C;">5. Barista KDS</div>
-  </div>
-
-  <div class="phone-row">
-    <!-- Home -->
-    <div class="phone dark-frame" style="background:#100D0B; color:#F5ECE6;">
-      <div class="p-status" style="color:#F5ECE6;"><span>9:41</span><div class="p-notch" style="background:#2A1F18;"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div><div style="font-size:3.8px; color:#A38979;">NIGHT BAR</div><div style="font-size:6px; font-weight:800; color:#FFFFFF;">Zain ⚡</div></div>
-          <span style="font-size:4px; background:#241812; color:#FF9A3C; padding:1px 3px; border-radius:3px; font-weight:700;">VIP Tap</span>
-        </div>
-        <div class="card" style="background:#1D1511; border:1px solid #FF9A3C44; color:#FFFFFF;">
-          <span class="badge" style="background:#FF9A3C; color:#100D0B;">NITRO SPECIAL</span>
-          <div style="font-size:5px; font-weight:700; margin-top:0.8mm;">Black Nitro Cold Brew</div>
-          <div style="font-size:3.8px; color:#B0988A;">Guatemala Single Origin • Cascara Infused</div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.2mm;">
-            <span style="font-size:5px; font-weight:800; color:#FF9A3C;">PKR 590</span>
-            <span class="btn" style="background:#FF9A3C; color:#100D0B; padding:0.8mm 1.6mm; font-size:3.8px;">Pull Tap</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:1mm;">
-          <span class="badge" style="background:#FF9A3C; color:#100D0B;">Cold Brew</span>
-          <span class="badge" style="background:#261B14; color:#B0988A;">Espresso</span>
-          <span class="badge" style="background:#261B14; color:#B0988A;">Aeropress</span>
-        </div>
-        <div class="card" style="background:#18110E; border:0.5px solid #2B1E17; display:flex; gap:1.2mm; align-items:center;">
-          <div style="width:6mm; height:6mm; background:#2A1D16; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:5px;">⚡</div>
-          <div style="flex:1;">
-            <div style="font-weight:700; font-size:4.5px; color:#FFFFFF;">Double Ristretto</div>
-            <div style="font-size:3.5px; color:#A38979;">Short dense extraction</div>
-            <div style="font-weight:800; font-size:4.2px; color:#FF9A3C;">PKR 380</div>
-          </div>
-          <span style="background:#FF9A3C; color:#100D0B; border-radius:50%; width:3.5mm; height:3.5mm; display:flex; align-items:center; justify-content:center; font-size:3.8px;">+</span>
-        </div>
-      </div>
-      <div class="p-nav" style="background:#150F0C; border-color:#261B15; color:#FFFFFF;"><div class="p-nav-item active" style="color:#FF9A3C;"><span>☕</span>Bar</div><div class="p-nav-item"><span>📖</span>Taps</div><div class="p-nav-item"><span>🎟️</span>Pass</div><div class="p-nav-item"><span>👤</span>Profile</div></div>
-    </div>
-
-    <!-- Customizer -->
-    <div class="phone dark-frame" style="background:#140F0D; color:#FFFFFF;">
-      <div class="p-status" style="color:#F5ECE6;"><span>9:41</span><div class="p-notch" style="background:#2A1F18;"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-size:4.5px; font-weight:700; color:#A38979;">‹ BACK</div>
-        <div style="text-align:center;">
-          <div style="width:14mm; height:14mm; background:#241812; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:10px;">⚡</div>
-          <div style="font-weight:800; font-size:6px; color:#FFFFFF; margin-top:1mm;">Smoked Oak Mocha</div>
-          <div style="font-size:3.8px; color:#B0988A;">Smoked sea salt, espresso & dark cocoa</div>
-        </div>
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#FF9A3C; margin-bottom:0.5mm;">SHOT COUNT</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#261B14; color:#B0988A; flex:1; text-align:center;">Standard (2)</span>
-            <span class="badge" style="background:#FF9A3C; color:#100D0B; flex:1; text-align:center;">Triple (3) +80</span>
-          </div>
-        </div>
-        <div class="btn" style="background:#FF9A3C; color:#100D0B; margin-top:auto;">Add To Order • PKR 560</div>
-      </div>
-    </div>
-
-    <!-- Cart -->
-    <div class="phone dark-frame" style="background:#100D0B; color:#FFFFFF;">
-      <div class="p-status" style="color:#F5ECE6;"><span>9:41</span><div class="p-notch" style="background:#2A1F18;"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-weight:800; font-size:6px; color:#FFFFFF;">Bar Checkout</div>
-        <div class="card" style="background:#19120F; border:1px solid #2B1E17;">
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Smoked Oak Mocha</span><span>PKR 560</span>
-          </div>
-          <div style="font-size:3.6px; color:#A38979;">Triple Shot • Oat Milk</div>
-        </div>
-        <div style="background:#19120F; padding:1.5mm; border-radius:3px; border:1px solid #2B1E17; margin-top:auto;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:5px;">
-            <span>Total Payable</span><span style="color:#FF9A3C;">PKR 560</span>
-          </div>
-          <div class="btn" style="background:#FF9A3C; color:#100D0B; margin-top:1mm;">1-Tap Pay Wallet</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tracker -->
-    <div class="phone dark-frame" style="background:#100D0B; color:#FFFFFF;">
-      <div class="p-status" style="color:#F5ECE6;"><span>9:41</span><div class="p-notch" style="background:#2A1F18;"></div><span>●●</span></div>
-      <div class="p-body" style="text-align:center;">
-        <span class="badge" style="background:#291C14; color:#FF9A3C; font-size:4.5px; align-self:center;">PULLING ESPRESSO</span>
-        <div style="width:12mm; height:12mm; background:#1C1410; border-radius:50%; margin:1.5mm auto; display:flex; align-items:center; justify-content:center; font-size:9px;">⚡</div>
-        <div style="font-weight:800; font-size:6px; color:#FFFFFF;">Barista Pulling Shots</div>
-        <div style="font-size:4px; color:#A38979; margin-top:0.5mm;">9 Bar extraction in progress</div>
-        <div style="background:#18110E; border:1px dashed #FF9A3C; border-radius:4px; padding:2mm; margin:1.5mm 0;">
-          <div style="font-size:7px; font-weight:800; color:#FF9A3C;">TICKET #79</div>
-          <div style="font-size:4px; color:#A38979;">Counter 1 Pickup</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- KDS -->
-    <div class="phone dark-frame" style="background:#0D0907; color:#FFFFFF;">
-      <div class="p-status" style="color:#F5ECE6;"><span>9:41</span><div class="p-notch" style="background:#2A1F18;"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-weight:800; font-size:5.5px; color:#FF9A3C;">BAR KDS LIVE</span>
-          <span class="badge" style="background:#00E676; color:#000;">HOT</span>
-        </div>
-        <div class="card" style="background:#19120F; border-left:2.5px solid #FF9A3C; border-radius:3px;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:4.8px;">
-            <span>#79 • Zain</span><span style="color:#FF9A3C;">1m ago</span>
-          </div>
-          <div style="font-weight:700; font-size:4.2px; margin-top:0.8mm;">1× Smoked Oak Mocha</div>
-          <div style="font-size:3.5px; color:#A38979;">• Triple Shot • Oat Milk</div>
-          <div class="btn" style="background:#FF9A3C; color:#100D0B; margin-top:1mm; padding:0.8mm 1mm; font-size:3.8px;">Serve at Counter</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="page-footer" style="border-color:#261B14; color:#7A6557;">
-    <span>Theme 4: Midnight Roast · Dark Mode End-to-End Suite</span>
-    <span>Page 5 of 6</span>
-  </div>
-</div>
-
-
-<!-- ═════════════════════════════════════════════════════════════
-     PAGE 6: THEME 5 DETAIL (BERRY FRAPPE & POP)
+     PAGE 5: DESIGN SYSTEM SPECS & IMPLEMENTATION GUIDE
 ═════════════════════════════════════════════════════════════ -->
 <div class="page">
-  <div class="page-header">
-    <div class="header-left">
-      <h1>THEME 5 · BERRY FRAPPE (MODERN POP CAFE)</h1>
-      <p>Trendy, vibrant dessert & iced frappe lounge. Berry plum, rose foam, fruit tarts, and colorful Gen-Z aesthetics.</p>
+  <div class="top-bar">
+    <div>
+      <div class="brand-title">
+        🛠️ IMPLEMENTATION BLUEPRINT & CODE TOKENS FOR F:\SAMAD\COFEE-SHOPE
+        <span class="brand-pill" style="background:#20140D; color:#FFF;">Ready to Deploy</span>
+      </div>
+      <div class="top-subtitle">Direct drop-in theme file replacement for mobile-app/src/theme/index.ts and core component architecture.</div>
     </div>
-    <div class="header-tag">Vibrant Pop Vibe</div>
+    <div class="meta-tag">REACT NATIVE EXPO + TAILWIND</div>
   </div>
 
-  <div class="theme-spec">
-    <div class="theme-title-area">
-      <h2>Berry Frappe Brand Tokens</h2>
-      <p><b>Mood:</b> Fun, energetic, youthful, instagrammable treats.<br/>
-         <b>Shapes:</b> Playful squircle badges, bright berry accents, light pink card fills.<br/>
-         <b>Best for:</b> Dessert cafes, bubble tea & frappe spots, trendy bakery bistros.</p>
+  <div style="display:grid; grid-template-columns:1fr 1fr; gap:6mm; height:calc(100% - 24mm); align-items:stretch;">
+    
+    <!-- LEFT: THEME CODE BLOCK -->
+    <div style="background:#140F0C; border-radius:8px; padding:3.5mm; color:#E5D7CD; font-family:monospace; font-size:5.5px; line-height:1.45; overflow:hidden; border:1px solid #33241A;">
+      <div style="color:#FF9A3C; font-weight:800; font-size:6.5px; margin-bottom:2mm;">// mobile-app/src/theme/index.ts (Velvet Espresso Theme)</div>
+      
+      <span style="color:#E5A967;">export const colors = {</span><br/>
+      &nbsp;&nbsp;bg: <span style="color:#A8D5BA;">'#FAF7F2'</span>, <span style="color:#7D685B;">// Warm latte foam surface</span><br/>
+      &nbsp;&nbsp;surface: <span style="color:#A8D5BA;">'#FFFFFF'</span>,<br/>
+      &nbsp;&nbsp;surfaceTint: <span style="color:#A8D5BA;">'#F6EFE7'</span>,<br/>
+      &nbsp;&nbsp;ink: <span style="color:#A8D5BA;">'#20140D'</span>, <span style="color:#7D685B;">// Dark roast primary text</span><br/>
+      &nbsp;&nbsp;textSecondary: <span style="color:#A8D5BA;">'#6C594C'</span>,<br/>
+      &nbsp;&nbsp;muted: <span style="color:#A8D5BA;">'#9C8779'</span>,<br/>
+      &nbsp;&nbsp;primary: <span style="color:#A8D5BA;">'#20140D'</span>, <span style="color:#7D685B;">// Espresso black brand CTA</span><br/>
+      &nbsp;&nbsp;primaryDark: <span style="color:#A8D5BA;">'#120B07'</span>,<br/>
+      &nbsp;&nbsp;primaryTint: <span style="color:#A8D5BA;">'#EFE6DD'</span>,<br/>
+      &nbsp;&nbsp;accent: <span style="color:#A8D5BA;">'#C4833D'</span>, <span style="color:#7D685B;">// Caramel gold highlight</span><br/>
+      &nbsp;&nbsp;accentTint: <span style="color:#A8D5BA;">'#FBF2E8'</span>,<br/>
+      &nbsp;&nbsp;success: <span style="color:#A8D5BA;">'#2D6A4F'</span>, <span style="color:#7D685B;">// Brew ready green</span><br/>
+      &nbsp;&nbsp;successBg: <span style="color:#A8D5BA;">'#EBF3EE'</span>,<br/>
+      &nbsp;&nbsp;warning: <span style="color:#A8D5BA;">'#D97706'</span>,<br/>
+      &nbsp;&nbsp;danger: <span style="color:#A8D5BA;">'#DC2626'</span>,<br/>
+      &nbsp;&nbsp;line: <span style="color:#A8D5BA;">'#EAE0D6'</span>,<br/>
+      &nbsp;&nbsp;lineSoft: <span style="color:#A8D5BA;">'#F2E9E1'</span>,<br/>
+      <span style="color:#E5A967;">};</span><br/><br/>
+      
+      <span style="color:#E5A967;">export const radius = {</span><br/>
+      &nbsp;&nbsp;sm: <span style="color:#C4833D;">6</span>,<br/>
+      &nbsp;&nbsp;md: <span style="color:#C4833D;">12</span>, <span style="color:#7D685B;">// Cards & Bento containers</span><br/>
+      &nbsp;&nbsp;lg: <span style="color:#C4833D;">18</span>,<br/>
+      &nbsp;&nbsp;xl: <span style="color:#C4833D;">26</span>, <span style="color:#7D685B;">// Floating bottom dock</span><br/>
+      &nbsp;&nbsp;full: <span style="color:#C4833D;">9999</span>, <span style="color:#7D685B;">// Pills & badges</span><br/>
+      <span style="color:#E5A967;">};</span>
     </div>
-    <div class="swatches">
-      <div class="swatch"><div class="swatch-color" style="background:#6D214F"></div><span class="swatch-name">Plum</span><span class="swatch-hex">#6D214F</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#E84393"></div><span class="swatch-name">Berry</span><span class="swatch-hex">#E84393</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#FDE8F1"></div><span class="swatch-name">Rose</span><span class="swatch-hex">#FDE8F1</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#FFF7FA"></div><span class="swatch-name">Cream</span><span class="swatch-hex">#FFF7FA</span></div>
-      <div class="swatch"><div class="swatch-color" style="background:#00B894"></div><span class="swatch-name">Fresh</span><span class="swatch-hex">#00B894</span></div>
+
+    <!-- RIGHT: STEP-BY-STEP ADAPTATION PLAN -->
+    <div style="display:flex; flex-direction:column; gap:3mm;">
+      
+      <div style="background:#FFFFFF; border:1px solid #EAE0D6; border-radius:8px; padding:3.5mm;">
+        <div style="font-size:7px; font-weight:800; color:#20140D; margin-bottom:1.5mm;">1. Mobile App Migration Steps</div>
+        <div style="font-size:6px; line-height:1.5; color:#5A473B;">
+          • <b>Theme Swap:</b> Replace `mobile-app/src/theme/index.ts` with the Velvet Espresso token file shown on the left.<br/>
+          • <b>Bottom Bar Floating Dock:</b> Update `MainTabNavigator.tsx` to render the floating rounded dock instead of default bar.<br/>
+          • <b>Drink Customizer Screen:</b> Create `DrinkCustomizerModal.tsx` supporting size chips, milk choices, and sweetness levels.<br/>
+          • <b>Bento Reorder Card:</b> Replace the 19L bottle card in `HomeScreen.tsx` with the "Your Usual" 1-tap card.
+        </div>
+      </div>
+
+      <div style="background:#FFFFFF; border:1px solid #EAE0D6; border-radius:8px; padding:3.5mm;">
+        <div style="font-size:7px; font-weight:800; color:#20140D; margin-bottom:1.5mm;">2. Backend Schema Adjustments</div>
+        <div style="font-size:6px; line-height:1.5; color:#5A473B;">
+          • In `backend/products/models.py`: Add `ProductOption` (size, milk, sugar) models linked to `Product`.<br/>
+          • In `backend/orders/models.py`: Add `fulfillment_mode` (pickup, dine_in, delivery) and `table_number`.<br/>
+          • Replace water plant settings with `CafeSettings` (estimated prep time: 10 mins).
+        </div>
+      </div>
+
+      <div style="background:#FFFFFF; border:1px solid #EAE0D6; border-radius:8px; padding:3.5mm;">
+        <div style="font-size:7px; font-weight:800; color:#20140D; margin-bottom:1.5mm;">3. Web Admin / Barista KDS Screen</div>
+        <div style="font-size:6px; line-height:1.5; color:#5A473B;">
+          • Build a high-contrast Kitchen Display Screen `/kds` for tablet mounting on the barista espresso machine.<br/>
+          • Automatic live polling or WebSockets updating orders in real time with an audio bell chime.
+        </div>
+      </div>
+
     </div>
+
   </div>
 
-  <div class="screen-labels">
-    <div class="screen-label">1. Home Screen</div>
-    <div class="screen-label">2. Customizer</div>
-    <div class="screen-label">3. Cart & Pickup</div>
-    <div class="screen-label">4. Brew Tracker</div>
-    <div class="screen-label">5. Barista KDS</div>
-  </div>
-
-  <div class="phone-row">
-    <!-- Home -->
-    <div class="phone" style="background:#FFF7FA;">
-      <div class="p-status" style="color:#6D214F;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div><div style="font-size:3.8px; color:#A8587C;">SWEET MORNING</div><div style="font-size:6px; font-weight:800; color:#6D214F;">Ayesha 🍓</div></div>
-          <span style="font-size:4px; background:#FDE8F1; color:#E84393; padding:1px 3px; border-radius:3px; font-weight:700;">VIP Points 480</span>
-        </div>
-        <div class="card" style="background:#FDE8F1; border:1px solid #F9BED8; color:#6D214F;">
-          <span class="badge" style="background:#E84393; color:#FFFFFF;">LIMITED EDITION</span>
-          <div style="font-size:5px; font-weight:700; margin-top:0.8mm;">Strawberry Cheesecake Frappe</div>
-          <div style="font-size:3.8px; color:#A8587C;">Graham cracker crumb + strawberry drizzle</div>
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:1.2mm;">
-            <span style="font-size:5px; font-weight:800; color:#E84393;">PKR 640</span>
-            <span class="btn" style="background:#6D214F; color:#FFFFFF; padding:0.8mm 1.6mm; font-size:3.8px;">Try Now</span>
-          </div>
-        </div>
-        <div style="display:flex; gap:1mm;">
-          <span class="badge" style="background:#E84393; color:#FFFFFF;">Frappes</span>
-          <span class="badge" style="background:#F9DCE8; color:#6D214F;">Iced Tea</span>
-          <span class="badge" style="background:#F9DCE8; color:#6D214F;">Cakes</span>
-        </div>
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #F9BED8; display:flex; gap:1.2mm; align-items:center;">
-          <div style="width:6mm; height:6mm; background:#FDECF4; border-radius:3px; display:flex; align-items:center; justify-content:center; font-size:5px;">🍓</div>
-          <div style="flex:1;">
-            <div style="font-weight:700; font-size:4.5px; color:#6D214F;">Pink Lotus Macaron</div>
-            <div style="font-size:3.5px; color:#A8587C;">Almond flour & raspberry</div>
-            <div style="font-weight:800; font-size:4.2px; color:#E84393;">PKR 280</div>
-          </div>
-          <span style="background:#E84393; color:#FFFFFF; border-radius:50%; width:3.5mm; height:3.5mm; display:flex; align-items:center; justify-content:center; font-size:3.8px;">+</span>
-        </div>
-      </div>
-      <div class="p-nav"><div class="p-nav-item active" style="color:#E84393;"><span>🍓</span>Home</div><div class="p-nav-item"><span>📖</span>Sweets</div><div class="p-nav-item"><span>✨</span>Rewards</div><div class="p-nav-item"><span>👤</span>Profile</div></div>
-    </div>
-
-    <!-- Customizer -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#6D214F;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-size:4.5px; font-weight:700; color:#A8587C;">‹ BACK</div>
-        <div style="text-align:center;">
-          <div style="width:14mm; height:14mm; background:#FDE8F1; border-radius:50%; margin:0 auto; display:flex; align-items:center; justify-content:center; font-size:10px;">🍓</div>
-          <div style="font-weight:800; font-size:6px; color:#6D214F; margin-top:1mm;">Berry Cloud Frappe</div>
-          <div style="font-size:3.8px; color:#A8587C;">Blended ice, strawberries & whipped cream</div>
-        </div>
-        <div>
-          <div style="font-size:4px; font-weight:700; color:#6D214F; margin-bottom:0.5mm;">TOPPINGS</div>
-          <div style="display:flex; gap:1mm;">
-            <span class="badge" style="background:#E84393; color:#FFFFFF;">Boba Pearls</span>
-            <span class="badge" style="background:#FDE8F1; color:#6D214F;">Rainbow Sprinkles</span>
-          </div>
-        </div>
-        <div class="btn" style="background:#E84393; color:#FFFFFF; margin-top:auto;">Add to Bag • PKR 640</div>
-      </div>
-    </div>
-
-    <!-- Cart -->
-    <div class="phone" style="background:#FFF7FA;">
-      <div class="p-status" style="color:#6D214F;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="font-weight:800; font-size:6px; color:#6D214F;">Your Treats</div>
-        <div class="card" style="background:#FFFFFF; border:0.5px solid #F9BED8;">
-          <div style="display:flex; justify-content:space-between; font-weight:700; font-size:4.5px;">
-            <span>1× Berry Cloud Frappe</span><span>PKR 640</span>
-          </div>
-          <div style="font-size:3.6px; color:#A8587C;">Boba Pearls • Extra Whipped</div>
-        </div>
-        <div style="background:#FFFFFF; padding:1.5mm; border-radius:3px; border:0.5px solid #F9BED8; margin-top:auto;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:5px;">
-            <span>Total Payable</span><span style="color:#E84393;">PKR 640</span>
-          </div>
-          <div class="btn" style="background:#E84393; color:#FFFFFF; margin-top:1mm;">Place Order</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tracker -->
-    <div class="phone" style="background:#FFFFFF;">
-      <div class="p-status" style="color:#6D214F;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body" style="text-align:center;">
-        <span class="badge" style="background:#FDE8F1; color:#E84393; font-size:4.5px; align-self:center;">BLENDING FRAPPE</span>
-        <div style="width:12mm; height:12mm; background:#FFF7FA; border-radius:50%; margin:1.5mm auto; display:flex; align-items:center; justify-content:center; font-size:9px;">🍓</div>
-        <div style="font-weight:800; font-size:6px; color:#6D214F;">Whipping & Blending</div>
-        <div style="font-size:4px; color:#A8587C; margin-top:0.5mm;">Topped with sweet strawberry glaze</div>
-        <div style="background:#FFF7FA; border:1px dashed #E84393; border-radius:4px; padding:2mm; margin:1.5mm 0;">
-          <div style="font-size:7px; font-weight:800; color:#E84393;">TICKET #94</div>
-          <div style="font-size:4px; color:#A8587C;">Ready in ~3 minutes</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- KDS -->
-    <div class="phone" style="background:#FCEBF2;">
-      <div class="p-status" style="color:#6D214F;"><span>9:41</span><div class="p-notch"></div><span>●●</span></div>
-      <div class="p-body">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <span style="font-weight:800; font-size:5.5px; color:#6D214F;">FRAPPE BAR KDS</span>
-          <span class="badge" style="background:#E84393; color:#FFFFFF;">ACTIVE</span>
-        </div>
-        <div class="card" style="background:#FFFFFF; border-left:2.5px solid #E84393; border-radius:3px;">
-          <div style="display:flex; justify-content:space-between; font-weight:800; font-size:4.8px;">
-            <span>#94 • Ayesha</span><span style="color:#E84393;">Pickup</span>
-          </div>
-          <div style="font-weight:700; font-size:4.2px; margin-top:0.8mm;">1× Berry Cloud Frappe</div>
-          <div style="font-size:3.5px; color:#A8587C;">• Boba Pearls • Whip</div>
-          <div class="btn" style="background:#E84393; color:#FFFFFF; margin-top:1mm; padding:0.8mm 1mm; font-size:3.8px;">Ready at Counter</div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="page-footer">
-    <span>Theme 5: Berry Frappe · End-to-End Screen Suite</span>
-    <span>Page 6 of 6</span>
+  <div class="footer-bar">
+    <span>Next-Gen Coffee Shop Mobile UI System · Implementation Blueprint</span>
+    <span>Page 5 of 5</span>
   </div>
 </div>
 

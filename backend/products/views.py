@@ -46,6 +46,8 @@ class ProductViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         # Staff see all products (including inactive); customers see only active.
         # Refills are always ordered on top (-is_refill).
+        # The serializer nests each product's image gallery: prefetch it, or
+        # the shop's first screen pays one query per product.
         if self.request.user and self.request.user.is_authenticated and self.request.user.is_staff:
-            return Product.objects.select_related('category').order_by('-is_refill', '-created_at')
-        return Product.objects.filter(is_active=True).select_related('category').order_by('-is_refill', '-created_at')
+            return Product.objects.select_related('category').prefetch_related('images').order_by('-is_refill', '-created_at')
+        return Product.objects.filter(is_active=True).select_related('category').prefetch_related('images').order_by('-is_refill', '-created_at')

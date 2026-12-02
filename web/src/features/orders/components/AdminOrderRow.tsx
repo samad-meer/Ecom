@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, EyeOff, Check, X, Pin } from "lucide-react";
+import { Eye, EyeOff, Check, X, Pin, Printer, Share2 } from "lucide-react";
 import type { AdminOrder, DeliveryBoy, OrderStatus } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/cn";
 import { ordersApi } from "@/lib/api";
+import { printOrderReceipt } from "@/lib/receipts";
+import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/ui";
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -27,8 +29,14 @@ export function AdminOrderRow({
   onUpdated,
   onViewDetails,
 }: AdminOrderRowProps) {
+  const { user } = useAuth();
   const notify = useToast();
   const [busy, setBusy] = useState<string | null>(null);
+
+  const canPrintReceipt =
+    order.receipt_permissions?.can_print_receipt ?? Boolean(user?.can_print_receipt);
+  const canShareReceipt =
+    order.receipt_permissions?.can_share_receipt ?? Boolean(user?.can_share_receipt);
 
   const patch = async (field: string, data: Record<string, unknown>) => {
     setBusy(field);
@@ -202,15 +210,68 @@ export function AdminOrderRow({
         </button>
       </td>
 
-      {/* Details */}
+      {/* Actions: Print, Share, Details */}
       <td className="px-3 py-2.5 text-center">
-        <button
-          onClick={() => onViewDetails(order)}
-          className="mx-auto flex h-7 w-7 items-center justify-center rounded-lg text-mist/50 transition hover:bg-white/10 hover:text-wave"
-          title="View details"
-        >
-          <Eye size={15} />
-        </button>
+        <div className="flex items-center justify-center gap-1">
+          {canPrintReceipt && (
+            <button
+              type="button"
+              disabled={busy === "print"}
+              onClick={async () => {
+                setBusy("print");
+                try {
+                  await printOrderReceipt(order);
+                } catch (e) {
+                  notify(e instanceof Error ? e.message : "Could not print receipt.", "error");
+                } finally {
+                  setBusy(null);
+                }
+              }}
+              className={cn(
+                "flex h-7 w-7 items-center justify-center rounded-lg text-emerald-300/70 transition hover:bg-emerald-400/15 hover:text-emerald-300",
+                busy === "print" && "opacity-50"
+              )}
+              title="Print receipt"
+            >
+              <Printer size={14} />
+            </button>
+          )}
+          {canShareReceipt && (
+            <button
+              type="button"
+              disabled={busy === "share"}
+              onClick={async () => {
+                setBusy("share");
+                try {
+                  const outcome = await ordersApi.shareReceiptPdf(order.id, order.customer_name);
+                  if (outcome === "downloaded") {
+                    notify("Receipt PDF downloaded — attach it to share with the customer.");
+                  } else if (outcome === "shared") {
+                    notify("Receipt shared with customer.");
+                  }
+                } catch (e) {
+                  notify(e instanceof Error ? e.message : "Could not share receipt.", "error");
+                } finally {
+                  setBusy(null);
+                }
+              }}
+              className={cn(
+                "flex h-7 w-7 items-center justify-center rounded-lg text-sky-300/70 transition hover:bg-sky-400/15 hover:text-sky-300",
+                busy === "share" && "opacity-50"
+              )}
+              title="Share receipt"
+            >
+              <Share2 size={14} />
+            </button>
+          )}
+          <button
+            onClick={() => onViewDetails(order)}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-mist/50 transition hover:bg-white/10 hover:text-wave"
+            title="View details"
+          >
+            <Eye size={15} />
+          </button>
+        </div>
       </td>
     </tr>
   );

@@ -21,6 +21,7 @@ import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { ComplaintScreen } from './src/screens/ComplaintScreen';
 import { OrderSuccessScreen } from './src/screens/OrderSuccessScreen';
 import { DeliveryOrderDetailScreen } from './src/screens/DeliveryOrderDetailScreen';
+import { StaffReceiptsScreen } from './src/screens/StaffReceiptsScreen';
 import LoginScreen from './src/screens/auth/LoginScreen';
 import RegisterScreen from './src/screens/auth/RegisterScreen';
 
@@ -51,6 +52,7 @@ import { RiderLocationGate } from './src/components/RiderLocationGate';
 import { DialogProvider } from './src/components/AppDialog';
 import { AdminHeader } from './src/components/AdminHeader';
 import { BrandProvider, useBrand } from './src/context/BrandContext';
+import { OfflineFrame } from './src/components/OfflineBanner';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -244,7 +246,10 @@ const tabStyles = StyleSheet.create({
 const MainTabs = () => {
   const { user } = useContext(AuthContext);
   const isDeliveryBoy = user?.user_type === 'delivery_boy';
-  const roleLabel = isDeliveryBoy ? 'Rider' : undefined;
+  const isStaffMember = user?.user_type === 'staff' && !user?.is_staff;
+  const showStaffReceipts =
+    isStaffMember && (!!user?.can_print_receipt || !!user?.can_share_receipt);
+  const roleLabel = isDeliveryBoy ? 'Rider' : isStaffMember ? 'Staff' : undefined;
   const tabBarStyle = useFloatingTabBar();
 
   return (
@@ -257,7 +262,8 @@ const MainTabs = () => {
           else if (route.name === 'Orders') {
             icon = isDeliveryBoy ? ['bicycle', 'bicycle-outline'] : ['receipt', 'receipt-outline'];
             label = isDeliveryBoy ? 'Deliveries' : 'Orders';
-          } else if (route.name === 'RiderPayment') { icon = ['qr-code', 'qr-code-outline']; label = 'Pay'; }
+          } else if (route.name === 'Receipts') { icon = ['print', 'print-outline']; label = 'Receipts'; }
+          else if (route.name === 'RiderPayment') { icon = ['qr-code', 'qr-code-outline']; label = 'Pay'; }
           else if (route.name === 'Profile') { icon = ['person-circle', 'person-circle-outline']; label = 'Profile'; }
           return <TabPill icon={icon} label={label} focused={focused} showLabel={false} />;
         },
@@ -282,6 +288,13 @@ const MainTabs = () => {
         component={OrderHistoryScreen}
         options={{ tabBarLabel: isDeliveryBoy ? 'Deliveries' : 'Orders' }}
       />
+      {showStaffReceipts && (
+        <Tab.Screen
+          name="Receipts"
+          component={StaffReceiptsScreen}
+          options={{ tabBarLabel: 'Receipts' }}
+        />
+      )}
       {/* Riders only. A customer who wants to pay by transfer asks at the door,
           so the account has to be one tap away — not buried behind an order. */}
       {isDeliveryBoy && (
@@ -371,7 +384,9 @@ const AppContent = () => {
     contentStyle: { paddingBottom: 0 },
   } as const;
 
+  // OfflineFrame: the offline / "sending saved changes" strip at the top.
   const tree = (
+    <OfflineFrame enabled={!!user}>
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator
         screenOptions={{ ...headerOptions(), contentStyle: screenContentStyle }}
@@ -440,6 +455,7 @@ const AppContent = () => {
           NavigationContainer so it can route to the Complaints screen. */}
       {user && !isAdmin && <FloatingContactButton />}
     </NavigationContainer>
+    </OfflineFrame>
   );
 
   // A rider who is not sharing location cannot work, so the gate stands in

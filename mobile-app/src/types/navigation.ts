@@ -7,6 +7,8 @@ export type MainTabParamList = {
   Orders: undefined;
   /** Riders only — the account customers can transfer into. */
   RiderPayment: undefined;
+  /** Non-admin staff with receipt permissions. */
+  Receipts: undefined;
   Profile: undefined;
 };
 
@@ -34,7 +36,8 @@ export type RootStackParamList = {
   /** The customer's saved delivery addresses, opened from Profile. */
   AddressBook: undefined;
   Complaints: undefined;
-  OrderSuccess: { orderId: number; total: number; paymentMethod: string };
+  /** `queued`: saved on the phone with no signal; there is no order number yet. */
+  OrderSuccess: { orderId: number | null; total: number; paymentMethod: string; queued?: boolean };
   DeliveryOrderDetail: { order: any };
   AdminOrderDetail: { order: any; deliveryBoys: any[] };
   AdminCreateOrder: undefined;

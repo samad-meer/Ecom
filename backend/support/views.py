@@ -15,7 +15,7 @@ class ComplaintListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Complaint.objects.filter(user=self.request.user).order_by('-created_at')
+        return Complaint.objects.filter(user=self.request.user).prefetch_related('images').order_by('-created_at')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -33,7 +33,7 @@ class AdminComplaintListCreateView(APIView):
         err = self._check_staff(request)
         if err:
             return err
-        qs = Complaint.objects.select_related('user').order_by('-created_at')
+        qs = Complaint.objects.select_related('user').prefetch_related('images').order_by('-created_at')
         status_filter = request.query_params.get('status')
         if status_filter:
             qs = qs.filter(status=status_filter)

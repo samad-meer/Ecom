@@ -4,7 +4,7 @@ import { useState, useRef } from "react";
 import {
   User, Mail, Phone, Truck, Hash, CreditCard, Calendar, Building2, Tag,
   DollarSign, AlertCircle, CheckCircle2, XCircle, Package, Check, X,
-  Upload, FileText, Bike, MapPin, ShieldCheck, ShieldOff,
+  Upload, FileText, Bike, MapPin, ShieldCheck, ShieldOff, Printer, Share2, History,
 } from "lucide-react";
 import type { AdminOrder, StaffProfile, UpdateStaffPayload, WorkingStatus } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
@@ -231,6 +231,9 @@ function ProfileTab({ staff, onUpdated }: { staff: StaffProfile; onUpdated: (s: 
       is_available: staff.is_available,
       vehicle_type: staff.vehicle_type ?? "",
       vehicle_number: staff.vehicle_number ?? "",
+      can_print_receipt: Boolean(staff.can_print_receipt),
+      can_share_receipt: Boolean(staff.can_share_receipt),
+      can_view_customer_history: staff.can_view_customer_history ?? true,
       employee_id: staff.employee_id ?? "",
       cnic_number: staff.cnic_number ?? "",
       date_of_birth: staff.date_of_birth ?? "",
@@ -262,6 +265,9 @@ function ProfileTab({ staff, onUpdated }: { staff: StaffProfile; onUpdated: (s: 
         is_available: form.is_available,
         vehicle_type: form.is_rider ? form.vehicle_type || null : null,
         vehicle_number: form.is_rider ? form.vehicle_number || null : null,
+        can_print_receipt: Boolean(form.can_print_receipt),
+        can_share_receipt: Boolean(form.can_share_receipt),
+        can_view_customer_history: form.can_view_customer_history ?? true,
         employee_id: (form.employee_id as string) || null,
         cnic_number: (form.cnic_number as string) || null,
         date_of_birth: (form.date_of_birth as string) || null,
@@ -366,6 +372,26 @@ function ProfileTab({ staff, onUpdated }: { staff: StaffProfile; onUpdated: (s: 
                 </div>
               </div>
             )}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <ToggleRow
+                checked={form.can_print_receipt ?? false}
+                onChange={(v) => set("can_print_receipt", v)}
+                title="Print Receipt"
+                description="Allow printing order & payment receipts"
+              />
+              <ToggleRow
+                checked={form.can_share_receipt ?? false}
+                onChange={(v) => set("can_share_receipt", v)}
+                title="Share Receipt"
+                description="Allow sharing receipts with customers"
+              />
+            </div>
+            <ToggleRow
+              checked={form.can_view_customer_history ?? true}
+              onChange={(v) => set("can_view_customer_history", v)}
+              title="Customer History & Previous Balance"
+              description="Allow viewing & sharing customer remaining balance and order history (also requires global Settings toggle for riders)"
+            />
           </div>
         </section>
 
@@ -427,13 +453,37 @@ function ProfileTab({ staff, onUpdated }: { staff: StaffProfile; onUpdated: (s: 
         </section>
       )}
 
-      {/* Account status */}
+      {/* Account status & dynamic permissions */}
       <section>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-mist/40">Access</p>
-        <div className="flex gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2.5">
-          {staff.is_active
-            ? <><ShieldCheck size={14} className="mt-0.5 text-emerald-400" /><p className="text-sm text-emerald-300">Account active — can log in</p></>
-            : <><ShieldOff size={14} className="mt-0.5 text-rose-400" /><p className="text-sm text-rose-300">Account inactive — login blocked</p></>}
+        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-mist/40">Access &amp; Permissions</p>
+        <div className="flex flex-col gap-2">
+          <div className="flex gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2.5">
+            {staff.is_active
+              ? <><ShieldCheck size={14} className="mt-0.5 text-emerald-400" /><p className="text-sm text-emerald-300">Account active — can log in</p></>
+              : <><ShieldOff size={14} className="mt-0.5 text-rose-400" /><p className="text-sm text-rose-300">Account inactive — login blocked</p></>}
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2.5">
+              <Printer size={14} className={staff.can_print_receipt ? "text-emerald-400" : "text-mist/30"} />
+              <p className={cn("text-sm", staff.can_print_receipt ? "text-emerald-300" : "text-mist/50")}>
+                {staff.can_print_receipt ? "Can print receipts" : "Printing disabled"}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2.5">
+              <Share2 size={14} className={staff.can_share_receipt ? "text-emerald-400" : "text-mist/30"} />
+              <p className={cn("text-sm", staff.can_share_receipt ? "text-emerald-300" : "text-mist/50")}>
+                {staff.can_share_receipt ? "Can share receipts" : "Sharing disabled"}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2.5 sm:col-span-2">
+              <History size={14} className={(staff.can_view_customer_history ?? true) ? "text-indigo-400" : "text-rose-400"} />
+              <p className={cn("text-sm", (staff.can_view_customer_history ?? true) ? "text-indigo-300" : "text-rose-300")}>
+                {(staff.can_view_customer_history ?? true)
+                  ? "Can view customer history & previous balance"
+                  : "Customer history & previous balance hidden"}
+              </p>
+            </div>
+          </div>
         </div>
       </section>
 

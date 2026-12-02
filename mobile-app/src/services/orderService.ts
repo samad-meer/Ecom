@@ -1,6 +1,8 @@
 import { API_URL } from '../constants/config';
 import { getAuthToken, authedFetch } from './authService';
 import { CartItem } from '../types/cart';
+import { peekJson } from '../offline/cache';
+import { submitWrite, WriteResult } from '../offline/outbox';
 
 export interface OrderItem {
   id: number;
@@ -41,6 +43,13 @@ export interface Order {
   cash_received?: boolean;
   cash_amount?: number;
   delivery_notes?: string;
+  /** Dynamic per-account permissions resolved by the backend for the viewer. */
+  receipt_permissions?: {
+    can_print_receipt: boolean;
+    can_share_receipt: boolean;
+    can_view_customer_history?: boolean;
+  };
+  can_view_customer_history?: boolean;
   /** Rider view only: what became of an Online tap on this delivery. */
   online_claim?: { amount: string; status: 'waiting' | 'confirmed' | 'not_found' } | null;
 }
@@ -78,40 +87,42 @@ export interface CreateOrderPayload {
   payment_number?: string | null;
 }
 
-export const createOrder = async (orderData: CreateOrderPayload) => {
-  const token = await getAuthToken();
-  try {
-    const response = await fetch(`${API_URL}/orders/`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
-      },
-      body: JSON.stringify(orderData),
-    });
+/**
+ * Place an order. Saved on the phone first (offline/outbox.ts): with no signal
+ * it is sent later, and `{ queued: true }` comes back instead of the order.
+ *
+ * `preview` is how the order shows in "My orders" until the server has it.
+ */
+export const createOrder = (
+  orderData: CreateOrderPayload,
+  preview?: Partial<Order>,
+): Promise<WriteResult<Order>> =>
+  submitWrite<Order>({
+    kind: 'customer-order',
+    method: 'POST',
+    url: `${API_URL}/orders/`,
+    body: orderData,
+    label: `New order, PKR ${Number(orderData.total_price || 0).toLocaleString('en-PK')}`,
+    preview,
+  });
 
-    if (!response.ok) {
-      let detail = 'Failed to place order';
-      try {
-        const errorData = await response.json();
-        detail = errorData.detail || JSON.stringify(errorData);
-      } catch {
-        detail = `Server error ${response.status}`;
-      }
-      throw new Error(detail);
-    }
+const ORDERS_URL = `${API_URL}/orders/`;
+const DELIVERY_ORDERS_URL = `${API_URL}/orders/delivery/orders/`;
 
-    return await response.json();
-  } catch (error) {
-    console.error('Create order error:', error);
-    throw error;
-  }
+/** The customer's orders as last seen, for an instant first paint. */
+export const peekOrders = () => peekJson<Order[]>(ORDERS_URL);
+
+/** The rider's deliveries as last seen, for an instant first paint. */
+export const peekDeliveryOrders = (): Order[] | undefined => {
+  const data = peekJson<any>(DELIVERY_ORDERS_URL);
+  if (!data) return undefined;
+  const list = data.value || data;
+  return Array.isArray(list) ? list : undefined;
 };
 
 export const getOrders = async () => {
-  const token = await getAuthToken();
   try {
-    const response = await authedFetch(`${API_URL}/orders/`);
+    const response = await authedFetch(ORDERS_URL);
 
     if (!response.ok) {
       throw new Error(`Failed to fetch orders (error ${response.status})`);
@@ -126,9 +137,8 @@ export const getOrders = async () => {
 
 // Delivery Boy Functions
 export const getDeliveryOrders = async () => {
-  const token = await getAuthToken();
   try {
-    const response = await authedFetch(`${API_URL}/orders/delivery/orders/`);
+    const response = await authedFetch(DELIVERY_ORDERS_URL);
 
     if (!response.ok) {
       throw new Error(`Failed to fetch delivery orders (error ${response.status})`);
@@ -152,7 +162,6 @@ export const getDeliveryOrders = async () => {
  * locks depends on the CURRENT state, so it re-reads it here.
  */
 export const getDeliveryOrder = async (orderId: number) => {
-  const token = await getAuthToken();
   const response = await authedFetch(`${API_URL}/orders/delivery/orders/${orderId}/`);
   if (!response.ok) throw new Error(`Failed to fetch order ${orderId}`);
   return response.json();
@@ -164,56 +173,105 @@ export const getDeliverySettings = async () => {
   return response.json();
 };
 
-export const updateOrderStatus = async (orderId: number, status: string, additionalData?: any) => {
-  const token = await getAuthToken();
-  try {
-    const body = { 
-      status, 
-      ...additionalData
-    };
-    
-    console.log('🔄 Updating order:', orderId);
-    console.log('📦 Update payload:', JSON.stringify(body, null, 2));
-    
-    const response = await fetch(`${API_URL}/orders/delivery/orders/${orderId}/`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`,
-      },
-      body: JSON.stringify(body),
-    });
+/**
+ * The rider's "Mark as delivered". Saved on the phone first (offline/outbox.ts),
+ * so a rider with no signal at the door can still close the delivery; it is
+ * sent the moment the signal returns, and `{ queued: true }` comes back.
+ *
+ * When the server refuses it ("This delivery is complete and can no longer be
+ * changed."), the server's own reason is thrown, as before.
+ */
+export const updateOrderStatus = (
+  orderId: number,
+  status: string,
+  additionalData?: any,
+  label?: string,
+): Promise<WriteResult<Order>> => {
+  const body = { status, ...additionalData };
+  return submitWrite<Order>({
+    kind: 'rider-delivery',
+    method: 'PATCH',
+    url: `${API_URL}/orders/delivery/orders/${orderId}/`,
+    body,
+    label: label || `Order #${orderId} delivered`,
+    refId: orderId,
+    // How the order shows on this phone until the server has it. The server
+    // sets Delivered itself when the rider submits.
+    preview: {
+      ...additionalData,
+      status: 'Delivered',
+      delivery_status: 'Delivered',
+      delivery_status_updated_at: new Date().toISOString(),
+    },
+  });
+};
 
-    console.log('📡 Response status:', response.status);
-    
-    if (!response.ok) {
-      const errorData = await response.text();
-      console.error('❌ Update failed:', errorData);
-      // The server explains WHY it refused — "This delivery is complete and can
-      // no longer be changed." Throwing a generic message instead made a
-      // deliberate refusal look like a network fault, so the rider would stand
-      // at the gate retrying something that will never succeed.
-      let message = 'Failed to update order status';
-      try {
-        const parsed = JSON.parse(errorData);
-        message = parsed?.error || parsed?.detail || message;
-      } catch {
-        // Not JSON — a proxy error page or an empty body. Keep the generic text.
-      }
-      throw new Error(message);
+export interface CustomerHistoryOrderItem {
+  id: number;
+  product_name: string;
+  quantity: number;
+  price: string;
+}
+
+export interface CustomerHistoryOrder {
+  id: number;
+  created_at: string;
+  status: string;
+  delivery_status: string;
+  total_price: string;
+  gross_amount: string;
+  discount_amount: string;
+  payment_method: string;
+  is_paid: boolean;
+  cash_received: boolean;
+  cash_amount: string;
+  number_of_bottles: number;
+  shipping_address: string;
+  items: CustomerHistoryOrderItem[];
+}
+
+export interface CustomerHistoryPayment {
+  id: number;
+  entry_date: string;
+  entry_type: string;
+  entry_type_display: string;
+  amount: string;
+  description: string;
+  receipt_number: string | null;
+}
+
+export interface RiderCustomerHistory {
+  customer: {
+    id: number;
+    customer_code: string | null;
+    name: string;
+    phone_number: string | null;
+    remaining_previous_balance: string;
+    online_waiting: string;
+    bottles_held: number;
+    total_orders: number;
+    delivered_orders: number;
+  };
+  recent_orders: CustomerHistoryOrder[];
+  recent_payments: CustomerHistoryPayment[];
+}
+
+export const getRiderCustomerHistory = async (userId: number): Promise<RiderCustomerHistory> => {
+  const response = await authedFetch(`${API_URL}/orders/delivery/customers/${userId}/history/`);
+  if (!response.ok) {
+    let message = `Failed to load customer history (${response.status})`;
+    try {
+      const data = await response.json();
+      message = data?.detail || data?.error || message;
+    } catch {
+      // ignore non-JSON body
     }
-
-    const result = await response.json();
-    console.log('✅ Update successful:', JSON.stringify(result, null, 2));
-    return result;
-  } catch (error) {
-    console.error('❌ Update order status error:', error);
-    throw error;
+    throw new Error(message);
   }
+  return await response.json();
 };
 
 export const getDeliveryStats = async () => {
-  const token = await getAuthToken();
   try {
     const response = await authedFetch(`${API_URL}/orders/delivery/stats/`);
 
@@ -252,7 +310,6 @@ export const updateAvailability = async (isAvailable: boolean) => {
 };
 
 export const getDeliveryStatuses = async (): Promise<DeliveryStatus[]> => {
-  const token = await getAuthToken();
   try {
     const response = await authedFetch(`${API_URL}/orders/delivery/statuses/`);
 

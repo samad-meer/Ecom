@@ -7,6 +7,11 @@ from django.contrib.auth.models import User
 from django.db.models import Max, Sum
 from django.utils import timezone
 from accounts.models import DiscountCategory
+from accounts.permissions import (
+    user_can_print_receipt,
+    user_can_share_receipt,
+    user_can_view_customer_history,
+)
 from .models import Order, OrderItem, DeliveryStatus, CustomerVisit, MessageTemplate, DeliverySettings
 from core.timeframes import on_local_day
 from core.address import normalize_portion
@@ -224,19 +229,53 @@ class DeliveryBoyOrderSerializer(OrderSerializer):
     today_visits = serializers.SerializerMethodField()
     online_claim = serializers.SerializerMethodField()
     delivery_settings = serializers.SerializerMethodField()
+    receipt_permissions = serializers.SerializerMethodField()
+    can_view_customer_history = serializers.SerializerMethodField()
 
     class Meta(OrderSerializer.Meta):
         fields = OrderSerializer.Meta.fields + [
             'delivery_notes', 'rider_note', 'customer', 'today_visits',
-            'online_claim', 'delivery_settings',
+            'online_claim', 'delivery_settings', 'receipt_permissions',
+            'can_view_customer_history',
         ]
         read_only_fields = OrderSerializer.Meta.read_only_fields + ['rider_note']
 
+    def _delivery_settings(self):
+        ds = self.context.get('_delivery_settings')
+        if ds is None:
+            ds = DeliverySettings.load()
+            self.context['_delivery_settings'] = ds
+        return ds
+
+    def get_can_view_customer_history(self, obj):
+        cached = self.context.get('can_view_customer_history')
+        if cached is not None:
+            return cached
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        allowed = user_can_view_customer_history(user, delivery_settings=self._delivery_settings())
+        self.context['can_view_customer_history'] = allowed
+        return allowed
+
+    def get_receipt_permissions(self, obj):
+        cached = self.context.get('receipt_permissions')
+        if cached is not None:
+            return cached
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        perms = {
+            'can_print_receipt': user_can_print_receipt(user),
+            'can_share_receipt': user_can_share_receipt(user),
+        }
+        self.context['receipt_permissions'] = perms
+        return perms
+
     def get_delivery_settings(self, obj):
-        ds = DeliverySettings.load()
+        ds = self._delivery_settings()
         return {
             'rider_can_call': ds.rider_can_call,
             'rider_can_whatsapp': ds.rider_can_whatsapp,
+            'rider_can_view_customer_history': ds.rider_can_view_customer_history,
             'delivery_confirmation_note': ds.delivery_confirmation_note,
         }
 
@@ -262,6 +301,7 @@ class DeliveryBoyOrderSerializer(OrderSerializer):
                 'online_waiting': None,
                 'bottles_held': 0,
                 'last_delivery_days': None,
+                'history_allowed': False,
                 'customer_latitude': None,
                 'customer_longitude': None,
             }
@@ -269,6 +309,7 @@ class DeliveryBoyOrderSerializer(OrderSerializer):
         maps = self._maps(obj)
         user = obj.user
         profile = getattr(user, 'profile', None)
+        history_allowed = self.get_can_view_customer_history(obj)
 
         last_dates = [
             d for d in (
@@ -284,20 +325,22 @@ class DeliveryBoyOrderSerializer(OrderSerializer):
             'phone_number': profile.phone_number if profile else None,
             'address': (profile.address if profile else None) or obj.shipping_address,
             'area': profile.area if profile else None,
-            # Owed-positive string — the receivables convention, because this
-            # is the figure the rider asks for at the door. Online payments
-            # still waiting for the office are left out, so the next rider does
-            # not ask for the same money again. Once the office marks one Not
-            # Found it is due again and the rider collects it.
+            # Owed-positive string — redacted whenever customer history/balance access is disabled.
             'account_balance': (
                 str((ZERO - (profile.account_balance or 0) - online_waiting).quantize(ZERO))
-                if profile else None
+                if (history_allowed and profile) else None
             ),
-            'online_waiting': str(online_waiting.quantize(ZERO)),
-            'bottles_held': maps['bottles_held'].get(user.id, 0),
+            'online_waiting': (
+                str(online_waiting.quantize(ZERO)) if history_allowed else None
+            ),
+            'bottles_held': (
+                maps['bottles_held'].get(user.id, 0) if history_allowed else None
+            ),
             'last_delivery_days': (
-                (timezone.localdate() - max(last_dates)).days if last_dates else None
+                (timezone.localdate() - max(last_dates)).days
+                if (history_allowed and last_dates) else None
             ),
+            'history_allowed': history_allowed,
             # Numbers, not strings — a Google Maps LatLngLiteral needs numbers.
             'customer_latitude': (
                 float(profile.customer_latitude)
@@ -426,16 +469,30 @@ class AdminOrderSerializer(OrderSerializer):
     customer_email = serializers.SerializerMethodField()
     customer_phone = serializers.SerializerMethodField()
     customer_balance = serializers.SerializerMethodField()
+    receipt_permissions = serializers.SerializerMethodField()
 
     class Meta(OrderSerializer.Meta):
         fields = OrderSerializer.Meta.fields + [
             'guest_name', 'guest_phone', 'is_hidden', 'delivery_notes', 'rider_note',
             'customer_name', 'customer_email', 'customer_phone', 'customer_balance',
-            'discount_category', 'discount_overridden',
+            'discount_category', 'discount_overridden', 'receipt_permissions',
         ]
         read_only_fields = OrderSerializer.Meta.read_only_fields + [
             'discount_category', 'discount_overridden',
         ]
+
+    def get_receipt_permissions(self, obj):
+        cached = self.context.get('receipt_permissions')
+        if cached is not None:
+            return cached
+        request = self.context.get('request')
+        user = getattr(request, 'user', None)
+        perms = {
+            'can_print_receipt': user_can_print_receipt(user),
+            'can_share_receipt': user_can_share_receipt(user),
+        }
+        self.context['receipt_permissions'] = perms
+        return perms
 
     def get_customer_name(self, obj):
         if obj.user:
@@ -703,7 +760,14 @@ class MessageTemplateSerializer(serializers.ModelSerializer):
 class DeliverySettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = DeliverySettings
-        fields = ['id', 'rider_can_call', 'rider_can_whatsapp', 'delivery_confirmation_note', 'updated_at']
+        fields = [
+            'id',
+            'rider_can_call',
+            'rider_can_whatsapp',
+            'rider_can_view_customer_history',
+            'delivery_confirmation_note',
+            'updated_at',
+        ]
         read_only_fields = ['id', 'updated_at']
 
 

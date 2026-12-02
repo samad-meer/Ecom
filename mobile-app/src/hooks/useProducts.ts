@@ -1,10 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Product, Category } from '../types/product';
 import { ProductService } from '../services/productService';
 
 export const useProducts = (initialCategoryId?: number) => {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  // Start from what the shop showed last time, so it opens at once; the fresh
+  // list replaces it when it arrives.
+  const [products, setProducts] = useState<Product[]>(
+    () => ProductService.peekProducts(initialCategoryId) ?? [],
+  );
+  const [categories, setCategories] = useState<Category[]>(
+    () => ProductService.peekCategories() ?? [],
+  );
   const [selectedCategory, setSelectedCategory] = useState<number | undefined>(initialCategoryId);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +34,8 @@ export const useProducts = (initialCategoryId?: number) => {
   };
 
   const fetchProducts = async (categoryId?: number) => {
+    const saved = ProductService.peekProducts(categoryId);
+    if (saved) setProducts(saved);
     try {
       setLoading(true);
       const data = await ProductService.getAllProducts(categoryId);
@@ -45,17 +53,24 @@ export const useProducts = (initialCategoryId?: number) => {
     fetchData();
   }, []);
 
+  // The first load above already fetched the products for the starting
+  // category; fetching them here too doubled the slowest request on launch.
+  const firstRun = useRef(true);
   useEffect(() => {
-      fetchProducts(selectedCategory);
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    fetchProducts(selectedCategory);
   }, [selectedCategory]);
 
-  return { 
-      products, 
-      categories, 
-      selectedCategory, 
-      setSelectedCategory, 
-      loading, 
-      error, 
-      refetch: fetchData 
+  return {
+      products,
+      categories,
+      selectedCategory,
+      setSelectedCategory,
+      loading,
+      error,
+      refetch: fetchData
   };
 };

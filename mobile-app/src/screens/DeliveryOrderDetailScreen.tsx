@@ -1,16 +1,22 @@
 import { colors, radius, shadow } from '../theme';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, Keyboard, Platform,
+  View, Text, TextInput, TouchableOpacity, StyleSheet, Keyboard, Platform, ActivityIndicator,
 } from 'react-native';
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { getDeliveryOrder, updateOrderStatus } from '../services/orderService';
+import { useOutbox } from '../offline/outbox';
+import { overlayUpdates } from '../offline/pending';
+import { PendingNotice } from '../components/OfflineBanner';
+import { AuthContext } from '../context/AuthContext';
+import { printOrderReceipt, shareOrderReceipt } from '../services/documentService';
+import { CustomerHistoryModal } from '../components/CustomerHistoryModal';
 import { useDialog } from '../components/AppDialog';
 import { startRiderTracking } from '../services/locationService';
 import { OrderLocationMap } from '../components/OrderLocationMap';
 import { KeyboardAwareScrollView } from '../components/KeyboardAwareScrollView';
-import { canWhatsApp, openWhatsApp, orderDispatchMessage } from '../utils/whatsapp';
+import { canWhatsApp, openWhatsApp, orderDispatchMessage, orderReceiptMessage } from '../utils/whatsapp';
 import { callNumber, canCall } from '../utils/phone';
 
 interface RouteParams {
@@ -40,17 +46,31 @@ export const DeliveryOrderDetailScreen: React.FC = () => {
   // fully editable on an order that is already closed. Render the snapshot for
   // an instant screen, then correct it from the server.
   const { order: snapshot } = route.params as RouteParams;
-  const [order, setOrder] = useState<any>(snapshot);
+  const { user, refreshProfile } = useContext(AuthContext);
+  const [serverOrder, setOrder] = useState<any>(snapshot);
+  // A delivery saved on this phone but not yet sent is not in the server's
+  // copy, so it is laid over it here; otherwise the form would unlock again
+  // and offer to deliver the same order twice.
+  const outbox = useOutbox();
+  const order: any = useMemo(
+    () => overlayUpdates([serverOrder], outbox, 'rider-delivery')[0],
+    [serverOrder, outbox],
+  );
+  const [receiptBusy, setReceiptBusy] = useState<'print' | 'share' | null>(null);
+  const [historyModalVisible, setHistoryModalVisible] = useState(false);
 
   const reload = useCallback(async () => {
     try {
-      const fresh = await getDeliveryOrder(snapshot.id);
+      const [fresh] = await Promise.all([
+        getDeliveryOrder(snapshot.id),
+        refreshProfile(),
+      ]);
       if (fresh?.id) setOrder(fresh);
     } catch {
       // Offline or the request failed. Keep showing the snapshot — the server
       // still refuses a second write, so the worst case is a wasted tap.
     }
-  }, [snapshot.id]);
+  }, [snapshot.id, refreshProfile]);
 
   useFocusEffect(useCallback(() => { void reload(); }, [reload]));
 
@@ -73,6 +93,29 @@ export const DeliveryOrderDetailScreen: React.FC = () => {
   const riderCanCall = order.delivery_settings?.rider_can_call ?? true;
   const riderCanWhatsApp = order.delivery_settings?.rider_can_whatsapp ?? true;
 
+  // Receipt rights granted by admin dynamically (profile fallback + live per-order flag)
+  const canPrintReceipt =
+    order.receipt_permissions?.can_print_receipt ?? !!user?.can_print_receipt;
+  const canShareReceipt =
+    order.receipt_permissions?.can_share_receipt ?? !!user?.can_share_receipt;
+  const canViewCustomerHistory =
+    (order.can_view_customer_history ??
+      ((order.delivery_settings?.rider_can_view_customer_history ?? true) &&
+        (user?.can_view_customer_history ?? true))) &&
+    order.customer?.history_allowed !== false;
+
+  const handlePrintReceipt = async () => {
+    setReceiptBusy('print');
+    try { await printOrderReceipt(order.id); }
+    finally { setReceiptBusy(null); }
+  };
+
+  const handleShareReceipt = async () => {
+    setReceiptBusy('share');
+    try { await shareOrderReceipt(order.id); }
+    finally { setReceiptBusy(null); }
+  };
+
   // Payment
   const initPaymentMode = (): PaymentMode => {
     if (order.is_paid && !order.cash_received) return 'online';
@@ -91,10 +134,10 @@ export const DeliveryOrderDetailScreen: React.FC = () => {
   // Clamped at zero: a customer in credit is owed money, not asked for a
   // negative amount.
   const orderTotal = Number(order.total_price ?? 0);
-  const previousDue = Number(order.customer?.account_balance ?? 0);
+  const previousDue = canViewCustomerHistory ? Number(order.customer?.account_balance ?? 0) : 0;
   const totalDue = Math.max(0, previousDue + orderTotal);
   // Already left out of account_balance, so nobody collects it a second time.
-  const onlineWaiting = Number(order.customer?.online_waiting ?? 0);
+  const onlineWaiting = canViewCustomerHistory ? Number(order.customer?.online_waiting ?? 0) : 0;
 
   // Pre-filled and editable. `cash_amount` is a DRF decimal STRING, so an order
   // with nothing collected sends "0.00" — truthy — and the old `||` chain never
@@ -105,6 +148,18 @@ export const DeliveryOrderDetailScreen: React.FC = () => {
   const [amount, setAmount] = useState(
     String(alreadyCollected > 0 ? alreadyCollected : totalDue || ''),
   );
+
+  // If admin dynamically toggles customer history/balance permission while the
+  // screen refreshes and nothing is collected yet, keep suggested amount synced.
+  const prevCanViewHistoryRef = useRef(canViewCustomerHistory);
+  useEffect(() => {
+    if (prevCanViewHistoryRef.current !== canViewCustomerHistory) {
+      prevCanViewHistoryRef.current = canViewCustomerHistory;
+      if (!isSubmitted && alreadyCollected <= 0) {
+        setAmount(String(totalDue || ''));
+      }
+    }
+  }, [canViewCustomerHistory, isSubmitted, alreadyCollected, totalDue]);
 
   const { confirm, notify } = useDialog();
   const [notes, setNotes] = useState(order.delivery_notes || '');
@@ -173,20 +228,30 @@ export const DeliveryOrderDetailScreen: React.FC = () => {
         cash_amount: (paymentMode === 'cash' || paymentMode === 'online') ? (parseFloat(amount) || 0) : 0,
         is_paid: paymentMode === 'online',
       };
-      await updateOrderStatus(order.id, order.status, updateData);
-      // In 'active_delivery' mode the rider's last open order is what keeps
-      // tracking alive — closing it here should stop it now, not whenever the
-      // app next happens to be resumed.
-      void startRiderTracking();
       const recorded =
         paymentMode === 'none'
           ? `Delivered on Credit (unpaid). PKR ${orderTotal.toLocaleString('en-PK')} added to customer balance.`
           : paymentMode === 'cash'
             ? `Cash received: PKR ${parseFloat(amount) || 0}.`
             : `Online payment noted: PKR ${parseFloat(amount) || 0}. The office will check it against the bank.`;
+      const paymentShort =
+        paymentMode === 'none' ? 'on credit'
+          : paymentMode === 'cash' ? `cash PKR ${parseFloat(amount) || 0}`
+            : `online PKR ${parseFloat(amount) || 0}`;
+      const result = await updateOrderStatus(
+        order.id, order.status, updateData, `Order #${order.id} delivered, ${paymentShort}`,
+      );
+      // In 'active_delivery' mode the rider's last open order is what keeps
+      // tracking alive — closing it here should stop it now, not whenever the
+      // app next happens to be resumed.
+      void startRiderTracking();
       await notify({
-        title: `Order #${order.id} delivered`,
-        message: `${recorded}
+        title: result.queued ? `Order #${order.id} saved on this phone` : `Order #${order.id} delivered`,
+        message: result.queued
+          ? `${recorded}
+
+There is no internet right now, so this is saved on your phone. It will be sent to the office automatically when the signal is back. You cannot change it from here.`
+          : `${recorded}
 
 The office can see it now. You cannot change it from here.`,
         tone: 'success',
@@ -205,6 +270,9 @@ The office can see it now. You cannot change it from here.`,
   return (
     <View style={styles.screen}>
     <KeyboardAwareScrollView style={styles.container} extraBottomSpace={32}>
+      {order._pending ? (
+        <PendingNotice flag={order._pending} outboxId={order._outboxId} />
+      ) : null}
       {/* ── Priority Pinned Banner ──────────────────────────────────── */}
       {order.is_pinned && (
         <View style={styles.priorityBanner}>
@@ -269,7 +337,7 @@ The office can see it now. You cannot change it from here.`,
                     orderId: order.id,
                     items: order.items,
                     orderTotal,
-                    previousBalance: previousDue,
+                    previousBalance: canViewCustomerHistory ? previousDue : null,
                     isPaid: order.is_paid,
                     shippingAddress: order.shipping_address,
                   }),
@@ -292,6 +360,33 @@ The office can see it now. You cannot change it from here.`,
             Ask the office for a number if you cannot find the address.
           </Text>
         )}
+
+        {canViewCustomerHistory && !!order.customer?.id && (
+          <TouchableOpacity
+            style={styles.historyBannerBtn}
+            onPress={() => setHistoryModalVisible(true)}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={`View customer history and remaining balance for ${customerName}`}
+          >
+            <View style={styles.historyIconWrap}>
+              <Ionicons name="time-outline" size={20} color={colors.primaryDark} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.historyBannerTitle}>
+                Customer History &amp; Previous Balance
+              </Text>
+              <Text style={styles.historyBannerSub} numberOfLines={1}>
+                {previousDue > 0
+                  ? `Remaining previous due: PKR ${previousDue.toLocaleString('en-PK')} · Tap for orders`
+                  : previousDue < 0
+                    ? `Account credit: PKR ${Math.abs(previousDue).toLocaleString('en-PK')} · Tap for orders`
+                    : 'Previous balance settled · Tap to view past orders'}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.primaryDark} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* ── Products (Order Details) ────────────────────────────────── */}
@@ -311,6 +406,75 @@ The office can see it now. You cannot change it from here.`,
           <Text style={styles.totalValue}>{totalBottles}</Text>
         </View>
       </View>
+
+      {/* ── Customer Receipt (dynamically allowed by admin) ──────────── */}
+      {(canPrintReceipt || canShareReceipt) && (
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Customer Receipt</Text>
+          <View style={styles.receiptActionRow}>
+            {canPrintReceipt && (
+              <TouchableOpacity
+                style={[styles.receiptBtn, styles.printReceiptBtn, receiptBusy !== null && { opacity: 0.6 }]}
+                onPress={handlePrintReceipt}
+                disabled={receiptBusy !== null}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Print receipt for order #${order.id}`}
+              >
+                {receiptBusy === 'print' ? (
+                  <ActivityIndicator size="small" color={colors.primaryDark} />
+                ) : (
+                  <Ionicons name="print-outline" size={18} color={colors.primaryDark} />
+                )}
+                <Text style={styles.printReceiptText}>Print Receipt</Text>
+              </TouchableOpacity>
+            )}
+            {canShareReceipt && (
+              <TouchableOpacity
+                style={[styles.receiptBtn, styles.shareReceiptBtn, receiptBusy !== null && { opacity: 0.6 }]}
+                onPress={handleShareReceipt}
+                disabled={receiptBusy !== null}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Share receipt PDF for order #${order.id}`}
+              >
+                {receiptBusy === 'share' ? (
+                  <ActivityIndicator size="small" color={colors.white} />
+                ) : (
+                  <Ionicons name="share-social-outline" size={18} color={colors.white} />
+                )}
+                <Text style={styles.shareReceiptText}>Share Receipt PDF</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          {canShareReceipt && riderCanWhatsApp && canWhatsApp(customerPhone) && (
+            <TouchableOpacity
+              style={[styles.receiptBtn, styles.waReceiptBtn]}
+              onPress={() =>
+                openWhatsApp(
+                  customerPhone,
+                  orderReceiptMessage({
+                    customerName,
+                    orderId: order.id,
+                    items: order.items,
+                    orderTotal: order.total_price,
+                    isPaid: !!order.is_paid,
+                    cashReceived: !!order.cash_received,
+                    cashAmount: order.cash_amount,
+                    shippingAddress: order.shipping_address,
+                  }),
+                )
+              }
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel={`Send WhatsApp receipt summary to ${customerName}`}
+            >
+              <Ionicons name="logo-whatsapp" size={18} color={colors.ink} />
+              <Text style={styles.waReceiptText}>Send Receipt Summary on WhatsApp</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {/* ── Address hero ─────────────────────────────────────────── */}
       <View style={styles.addressCard}>
@@ -480,15 +644,17 @@ The office can see it now. You cannot change it from here.`,
             />
             {(previousDue !== 0 || orderTotal > 0) && (
               <View style={styles.dueBox}>
-                <View style={styles.dueRow}>
-                  <Text style={styles.dueLabel}>Previous balance</Text>
-                  <Text style={styles.dueValue}>
-                    {previousDue < 0
-                      ? `PKR ${Math.abs(previousDue).toLocaleString('en-PK')} in credit`
-                      : `PKR ${previousDue.toLocaleString('en-PK')}`}
-                  </Text>
-                </View>
-                {onlineWaiting > 0 && (
+                {canViewCustomerHistory && (
+                  <View style={styles.dueRow}>
+                    <Text style={styles.dueLabel}>Previous balance</Text>
+                    <Text style={styles.dueValue}>
+                      {previousDue < 0
+                        ? `PKR ${Math.abs(previousDue).toLocaleString('en-PK')} in credit`
+                        : `PKR ${previousDue.toLocaleString('en-PK')}`}
+                    </Text>
+                  </View>
+                )}
+                {canViewCustomerHistory && onlineWaiting > 0 && (
                   <View style={styles.dueRow}>
                     <Text style={styles.dueLabel}>Online, office checking (not included)</Text>
                     <Text style={styles.dueValue}>PKR {onlineWaiting.toLocaleString('en-PK')}</Text>
@@ -566,6 +732,16 @@ The office can see it now. You cannot change it from here.`,
         </TouchableOpacity>
       </View>
     )}
+    <CustomerHistoryModal
+      visible={historyModalVisible}
+      onClose={() => setHistoryModalVisible(false)}
+      customerId={order.customer?.id}
+      customerName={customerName}
+      currentOrderId={order.id}
+      currentOrderTotal={orderTotal}
+      canWhatsAppCustomer={riderCanWhatsApp}
+      onPermissionDenied={() => { void reload(); }}
+    />
     </View>
   );
 };
@@ -777,4 +953,50 @@ const styles = StyleSheet.create({
   // Keeps the green and the white label readable while the request is in flight.
   submitButtonDisabled: { opacity: 0.7 },
   submitButtonText: { color: colors.white, fontSize: 18, fontWeight: '800' },
+
+  receiptActionRow: { flexDirection: 'row', gap: 10 },
+  receiptBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  printReceiptBtn: {
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderColor: colors.primarySoft,
+  },
+  printReceiptText: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' },
+  shareReceiptBtn: { backgroundColor: colors.primary },
+  shareReceiptText: { color: colors.white, fontSize: 14, fontWeight: '800' },
+  waReceiptBtn: { backgroundColor: colors.whatsapp, marginTop: 10 },
+  waReceiptText: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+
+  historyBannerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: radius.md,
+    backgroundColor: colors.infoBg,
+    borderWidth: 1,
+    borderColor: colors.primarySoft,
+  },
+  historyIconWrap: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  historyBannerTitle: { fontSize: 13.5, fontWeight: '800', color: colors.primaryDark },
+  historyBannerSub: { fontSize: 12, fontWeight: '600', color: colors.textSecondary, marginTop: 2 },
 });

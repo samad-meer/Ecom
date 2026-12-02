@@ -24,6 +24,7 @@ import { canWhatsApp, openWhatsApp } from '../utils/whatsapp';
 import { shareLocation, toMapPin } from '../utils/maps';
 import { getCurrentPin, openAppSettings } from '../utils/deviceLocation';
 import { useBrand } from '../context/BrandContext';
+import { countUnsent } from '../offline/outbox';
 
 const BRAND_BLUE = colors.primary;
 const BRAND_DARK = colors.ink;
@@ -552,10 +553,15 @@ export const ProfileScreen = () => {
     setPwErrors({});
   };
 
-  const confirmLogout = () => {
+  const confirmLogout = async () => {
+    // Changes saved offline can only be sent while this account is signed in.
+    const unsent = await countUnsent();
     Alert.alert(
       t('logout', 'Logout'),
-      'You will need to sign in again to place or manage orders.',
+      unsent
+        ? `${unsent} ${unsent === 1 ? 'change has' : 'changes have'} not reached the server yet. `
+          + 'They stay on this phone and are sent the next time you sign in, but not while you are signed out.'
+        : 'You will need to sign in again to place or manage orders.',
       [
         { text: t('cancel', 'Cancel'), style: 'cancel' },
         { text: t('logout', 'Logout'), style: 'destructive', onPress: logout },

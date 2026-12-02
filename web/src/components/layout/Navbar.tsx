@@ -13,6 +13,7 @@ import {
   Menu,
   X,
   LayoutDashboard,
+  Receipt,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
@@ -34,7 +35,17 @@ export function Navbar() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
 
-  const LINKS = user ? AUTH_LINKS : GUEST_LINKS;
+  const hasStaffReceiptAccess = Boolean(
+    user &&
+    !user.is_staff &&
+    user.user_type === "staff" &&
+    (user.can_print_receipt || user.can_share_receipt)
+  );
+  const LINKS = user
+    ? hasStaffReceiptAccess
+      ? [...AUTH_LINKS, { href: "/receipts", label: "Receipts", icon: Receipt }]
+      : AUTH_LINKS
+    : GUEST_LINKS;
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname.startsWith(href);
@@ -165,6 +176,16 @@ export function Navbar() {
                 >
                   <User size={16} /> {user.first_name || user.username}
                 </Link>
+
+                {hasStaffReceiptAccess && (
+                  <Link
+                    href="/receipts"
+                    onClick={() => setOpen(false)}
+                    className="flex items-center gap-2 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-sm font-medium text-emerald-300"
+                  >
+                    <Receipt size={16} /> Receipts
+                  </Link>
+                )}
 
                 {user.is_staff && (
                   <Link

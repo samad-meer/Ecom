@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   Users, CheckCircle2, Bike, Package,
-  UserPlus, Plus, Search,
+  UserPlus, Plus, Search, Printer, Share2, History,
 } from "lucide-react";
 import type { StaffProfile, WorkingStatus } from "@/lib/types";
 import { cn } from "@/lib/cn";
@@ -122,6 +122,32 @@ function StaffCard({ member, onView }: { member: StaffProfile; onView: () => voi
           <span>{[member.vehicle_type, member.vehicle_number].filter(Boolean).join(" · ")}</span>
         )}
       </div>
+
+      {(member.can_print_receipt || member.can_share_receipt || member.is_rider || member.can_view_customer_history === false) && (
+        <div className="flex flex-wrap gap-1.5">
+          {member.can_print_receipt && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+              <Printer size={10} /> Print Receipt
+            </span>
+          )}
+          {member.can_share_receipt && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+              <Share2 size={10} /> Share Receipt
+            </span>
+          )}
+          {(member.can_view_customer_history ?? true) ? (
+            member.is_rider && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
+                <History size={10} /> History &amp; Balance
+              </span>
+            )
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-400/10 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
+              <History size={10} /> History Hidden
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Rider delivery stats */}
       {member.is_rider && (

@@ -85,7 +85,12 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle'
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '10/minute',
+        # Public reads (shop, business name, translations). Many phones share
+        # one IP on mobile networks, and each app launch makes about five.
+        'anon': '120/minute',
+        # Sign-in, sign-up and Google sign-in per IP: the password-guessing
+        # guard, kept strict (accounts.views.SignInRateThrottle).
+        'sign_in': '10/minute',
         'user': '100/minute',
         # Riders report their position around the clock, so the shared 100/minute
         # user rate would 429 them along with the rest of the app's traffic.
@@ -123,6 +128,9 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     # Custom middleware for request logging
     'core.middleware.RequestLoggingMiddleware',
+    # Innermost on purpose: a repeated offline write is answered from the
+    # stored copy, but still passes through CORS and the request log above.
+    'core.idempotency.IdempotencyMiddleware',
 ]
 
 # CORS: allow any origin only in local dev. In production, restrict to the known
@@ -194,6 +202,13 @@ if DB_ENGINE == 'mysql':
             'PASSWORD': os.environ.get('DB_PASSWORD', ''),
             'HOST': os.environ.get('DB_HOST', 'localhost'),
             'PORT': os.environ.get('DB_PORT', '3306'),
+            # Reuse a worker's MySQL connection for up to a minute instead of
+            # connecting afresh on every request. CONN_HEALTH_CHECKS replaces a
+            # connection the server has dropped. Set DB_CONN_MAX_AGE=0 in .env
+            # to go back to one connection per request (for example if the
+            # host reports "too many connections").
+            'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '60')),
+            'CONN_HEALTH_CHECKS': True,
         }
     }
 else:
@@ -284,7 +299,10 @@ LOGGING = {
     'loggers': {
         'api': {
             'handlers': ['console'],
-            'level': 'INFO',
+            # Every API request and response, boxed. Set API_LOG_LEVEL=WARNING
+            # in .env to stop writing them (less disk and a little less time
+            # per request); errors are still logged either way.
+            'level': os.environ.get('API_LOG_LEVEL', 'INFO'),
             'propagate': False,
         },
         'django': {

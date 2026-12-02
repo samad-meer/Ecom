@@ -12,7 +12,9 @@ import { EmptyState, ErrorState, StatusPill, friendlyError, Tone } from '../../c
 import {
   adminService, LedgerEntry, LedgerStatement, Receivable,
 } from '../../services/adminService';
-import { shareCustomerStatement, sharePaymentReceipt } from '../../services/documentService';
+import { onWriteSynced } from '../../offline/outbox';
+import { shareCustomerStatement, sharePaymentReceipt, printPaymentReceipt } from '../../services/documentService';
+import { useAuth } from '../../context/AuthContext';
 import {
   balanceReminderMessage, canWhatsApp, openWhatsApp, paymentReceivedMessage,
 } from '../../utils/whatsapp';
@@ -236,13 +238,25 @@ function RecordPaymentSheet({
 
     setSaving(true);
     try {
-      const entry = await adminService.recordPayment({
+      const result = await adminService.recordPayment({
         customer_id: customer.id,
         amount: value.toFixed(2),
         payment_method: PAYMENT_METHOD,
         reference: reference.trim(),
         notes: notes.trim(),
-      });
+      }, customer.name);
+      if (result.queued) {
+        // No receipt number exists until the server records it, so there is
+        // nothing to share yet.
+        onClose();
+        Alert.alert(
+          'Payment saved on this phone',
+          `${fmt(value.toFixed(2))} from ${customer.name}. There is no internet right now; `
+          + 'it will be recorded automatically when the signal is back, and the receipt can be sent from the statement then.',
+        );
+        return;
+      }
+      const entry = result.data;
       onRecorded(entry);
       onClose();
 
@@ -508,6 +522,7 @@ function StatementTab({
   customerName: string;
   onPay: (c: { id: number; name: string; phone?: string | null }) => void;
 }) {
+  const { user } = useAuth();
   const [data, setData] = useState<LedgerStatement | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -534,6 +549,11 @@ function StatementTab({
   const balance = Number(data.closing_balance);
   const look = balanceLook(balance, { owes: 'Outstanding', credit: 'In credit' });
   const customer = { id: customerId, name: customerName, phone: data.customer.phone };
+  const isFullAdmin =
+    user?.user_type === 'admin' ||
+    (!!user?.is_staff && user?.user_type !== 'staff' && user?.user_type !== 'delivery_boy');
+  const canPrintReceipt = isFullAdmin || !!user?.can_print_receipt;
+  const canShareReceipt = isFullAdmin || !!user?.can_share_receipt;
 
   const renderEntry = ({ item }: { item: LedgerEntry }) => {
     const isCredit = Number(item.amount) > 0;
@@ -571,14 +591,27 @@ function StatementTab({
             <StatusPill label="VOIDED" tone="danger" />
           )}
           <View style={{ flex: 1 }} />
-          {!!item.receipt_number && !item.is_reversed && (
-            <TouchableOpacity
-              style={styles.linkBtn}
-              onPress={() => sharePaymentReceipt(item.id, item.receipt_number)}
-            >
-              <Ionicons name="share-outline" size={16} color={colors.primary} />
-              <Text style={styles.linkText}>Receipt</Text>
-            </TouchableOpacity>
+          {!!item.receipt_number && !item.is_reversed && (canPrintReceipt || canShareReceipt) && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {canPrintReceipt && (
+                <TouchableOpacity
+                  style={styles.linkBtn}
+                  onPress={() => printPaymentReceipt(item.id, item.receipt_number)}
+                >
+                  <Ionicons name="print-outline" size={16} color={colors.primary} />
+                  <Text style={styles.linkText}>Print</Text>
+                </TouchableOpacity>
+              )}
+              {canShareReceipt && (
+                <TouchableOpacity
+                  style={styles.linkBtn}
+                  onPress={() => sharePaymentReceipt(item.id, item.receipt_number)}
+                >
+                  <Ionicons name="share-outline" size={16} color={colors.primary} />
+                  <Text style={styles.linkText}>Receipt</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
         </View>
       </View>
@@ -681,6 +714,10 @@ export const AdminLedgerScreen: React.FC = () => {
   );
   const [payFor, setPayFor] = useState<{ id: number; name: string; phone?: string | null } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // A payment saved offline shows in the statement once the server records it.
+  useEffect(() => onWriteSynced((item) => {
+    if (item.kind === 'payment') setReloadKey(k => k + 1);
+  }), []);
 
   const openCustomer = (r: Receivable) => {
     setSelected({ id: r.id, name: r.name || r.username, phone: r.phone });

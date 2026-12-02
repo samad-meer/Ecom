@@ -5,7 +5,7 @@ from decimal import Decimal
 from rest_framework import generics, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated, BasePermission
-from rest_framework.throttling import UserRateThrottle
+from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -210,10 +210,23 @@ class DiscountReportView(APIView):
         })
 
 
+class SignInRateThrottle(AnonRateThrottle):
+    """
+    The password-guessing guard: sign-in and sign-up attempts per IP address.
+
+    These used to rely on the general anonymous limit, which therefore had to be
+    strict (10 a minute) and also capped the shop's public reads. A phone
+    opening the app makes about five of those, and many phones on one mobile
+    network share one IP address, so customers were being turned away.
+    """
+    scope = 'sign_in'
+
+
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     permission_classes = (AllowAny,)
     serializer_class = RegisterSerializer
+    throttle_classes = [SignInRateThrottle]
 
 
 class UserProfileView(generics.RetrieveUpdateAPIView):
@@ -266,8 +279,17 @@ class AdminStaffListCreateView(generics.ListCreateAPIView):
         return (
             UserProfile.objects
             .filter(user_type__in=['staff', 'delivery_boy'])
-            .select_related('user')
-            .prefetch_related('assigned_orders')
+            .select_related('user', 'created_by')
+            # Counted in the same query. The old prefetch loaded every order a
+            # rider ever had, and the serializer then counted them again anyway.
+            .annotate(
+                total_deliveries_count=Count(
+                    'assigned_orders', filter=~Q(assigned_orders__status='Cancelled'),
+                ),
+                delivered_orders_count=Count(
+                    'assigned_orders', filter=Q(assigned_orders__status='Delivered'),
+                ),
+            )
             .order_by('user__first_name', 'user__username')
         )
 
@@ -284,7 +306,13 @@ class AdminStaffListCreateView(generics.ListCreateAPIView):
             request.user, 'user', 'Staff Created',
             target_type='staff', target_id=profile.id,
             target_label=profile.user.get_full_name() or profile.user.username,
-            details={'username': profile.user.username, 'is_rider': profile.is_rider},
+            details={
+                'username': profile.user.username,
+                'is_rider': profile.is_rider,
+                'can_print_receipt': profile.can_print_receipt,
+                'can_share_receipt': profile.can_share_receipt,
+                'can_view_customer_history': profile.can_view_customer_history,
+            },
         )
         return Response(
             StaffProfileSerializer(profile, context={'request': request}).data,
@@ -310,9 +338,31 @@ class AdminStaffDetailView(generics.RetrieveUpdateAPIView):
 
     def update(self, request, *args, **kwargs):
         profile = self.get_object()
+        old_print = profile.can_print_receipt
+        old_share = profile.can_share_receipt
+        old_history = profile.can_view_customer_history
         serializer = UpdateStaffSerializer(profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         updated = serializer.save()
+        if updated.can_print_receipt != old_print or updated.can_share_receipt != old_share:
+            activity_log(
+                request.user, 'user', 'Receipt Permissions Updated',
+                target_type='staff', target_id=updated.id,
+                target_label=updated.user.get_full_name() or updated.user.username,
+                details={
+                    'can_print_receipt': updated.can_print_receipt,
+                    'can_share_receipt': updated.can_share_receipt,
+                },
+            )
+        if updated.can_view_customer_history != old_history:
+            activity_log(
+                request.user, 'user', 'Customer History Permission Updated',
+                target_type='staff', target_id=updated.id,
+                target_label=updated.user.get_full_name() or updated.user.username,
+                details={
+                    'can_view_customer_history': updated.can_view_customer_history,
+                },
+            )
         return Response(StaffProfileSerializer(updated, context={'request': request}).data)
 
 
@@ -350,12 +400,8 @@ class AdminStaffHistoryView(APIView):
                 {'detail': 'This staff member is not a rider.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        orders = (
-            profile.assigned_orders
-            .select_related('user')
-            .prefetch_related('items__product')
-            .order_by('-created_at')
-        )
+        from orders.views import with_order_items
+        orders = with_order_items(profile.assigned_orders.all()).order_by('-created_at')
         return Response(AdminOrderSerializer(orders, many=True, context={'request': request}).data)
 
 
@@ -938,6 +984,7 @@ def _is_truthy(value):
 class GoogleAuthView(APIView):
     """Sign in or register via Google OAuth. New users are always created as customers."""
     permission_classes = (AllowAny,)
+    throttle_classes = [SignInRateThrottle]
 
     def post(self, request):
         import requests as google_req

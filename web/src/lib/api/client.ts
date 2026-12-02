@@ -1,4 +1,5 @@
 import { API_URL, STORAGE_KEYS } from "../constants";
+import { clearSavedPages } from "../savedPages";
 import type { Paginated } from "../types";
 
 /* ---------- Token storage ---------- */
@@ -19,6 +20,7 @@ export const tokenStore = {
   clear() {
     localStorage.removeItem(STORAGE_KEYS.access);
     localStorage.removeItem(STORAGE_KEYS.refresh);
+    clearSavedPages();
   },
 };
 
@@ -41,7 +43,54 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
   retry?: boolean;
 }
 
-async function refreshAccessToken(): Promise<string | null> {
+/** Seconds-since-epoch expiry of a JWT, or null if it cannot be read. */
+function tokenExpiry(token: string): number | null {
+  try {
+    const part = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(part.padEnd(part.length + ((4 - (part.length % 4)) % 4), "=")));
+    return typeof payload.exp === "number" ? payload.exp : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the token has expired or will within a minute. */
+function isExpired(token: string): boolean {
+  const exp = tokenExpiry(token);
+  return exp !== null && Date.now() / 1000 >= exp - 60;
+}
+
+let refreshing: Promise<string | null> | null = null;
+
+/**
+ * Refresh the access token, once, however many requests ask at the same time.
+ *
+ * Refresh tokens rotate and the old one is blacklisted on use. A page firing
+ * six requests with an expired token used to start six refreshes: the first
+ * one won, the other five were refused with the now-blacklisted token, and the
+ * refusal cleared the login and sent the admin back to the sign-in page. That
+ * happened on the first visit after every hour away.
+ */
+function refreshAccessToken(): Promise<string | null> {
+  if (!refreshing) {
+    refreshing = doRefresh().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
+/**
+ * The access token, refreshed first if it has expired. For requests that set
+ * their own headers instead of going through apiFetch (downloads, shares).
+ */
+export async function freshAccessToken(): Promise<string | null> {
+  const token = tokenStore.access;
+  if (token && isExpired(token)) return (await refreshAccessToken()) ?? tokenStore.access;
+  return token;
+}
+
+async function doRefresh(): Promise<string | null> {
   const refresh = tokenStore.refresh;
   if (!refresh) return null;
   try {
@@ -73,6 +122,12 @@ export async function apiFetch<T = unknown>(
 
   if (body !== undefined && !(body instanceof FormData)) {
     finalHeaders["Content-Type"] = "application/json";
+  }
+  // An access token past its expiry is refreshed BEFORE the request, not after
+  // a 401: that saves a wasted round trip on every call of the first page
+  // opened after an hour away.
+  if (auth && tokenStore.access && retry && isExpired(tokenStore.access)) {
+    await refreshAccessToken();
   }
   if (auth && tokenStore.access) {
     finalHeaders["Authorization"] = `Bearer ${tokenStore.access}`;
@@ -141,7 +196,8 @@ export async function apiDownload(
   fallbackName: string
 ): Promise<void> {
   const headers: Record<string, string> = {};
-  if (tokenStore.access) headers["Authorization"] = `Bearer ${tokenStore.access}`;
+  const token = await freshAccessToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${API_URL}${path}`, { headers });
   if (!res.ok) throw new ApiError("Download failed", res.status);
@@ -181,7 +237,8 @@ export async function apiShare(
   shareText?: string
 ): Promise<ShareOutcome> {
   const headers: Record<string, string> = {};
-  if (tokenStore.access) headers["Authorization"] = `Bearer ${tokenStore.access}`;
+  const token = await freshAccessToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${API_URL}${path}`, { headers });
   if (!res.ok) throw new ApiError("Could not fetch the document", res.status);

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   User, Mail, Phone, Truck, Hash,
-  CheckCircle2, XCircle, Package, Wallet, Clock, Check, X,
+  CheckCircle2, XCircle, Package, Wallet, Clock, Check, X, Printer, Share2, History,
 } from "lucide-react";
 import type { AdminOrder, RiderProfile, UpdateRiderPayload } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
@@ -81,6 +81,9 @@ function ProfileInfo({ rider, onUpdated }: { rider: RiderProfile; onUpdated: (r:
       vehicle_type: rider.vehicle_type ?? "",
       vehicle_number: rider.vehicle_number ?? "",
       is_available: rider.is_available,
+      can_print_receipt: Boolean(rider.can_print_receipt),
+      can_share_receipt: Boolean(rider.can_share_receipt),
+      can_view_customer_history: rider.can_view_customer_history ?? true,
     });
     setError("");
     setEditing(true);
@@ -131,6 +134,38 @@ function ProfileInfo({ rider, onUpdated }: { rider: RiderProfile; onUpdated: (r:
           />
           <span className="text-sm text-mist">Available for deliveries</span>
         </label>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <input
+              type="checkbox"
+              checked={Boolean(form.can_print_receipt)}
+              onChange={(e) => set("can_print_receipt", e.target.checked)}
+              className="h-4 w-4 accent-wave"
+            />
+            <span className="text-sm text-mist">Allow Print Receipt</span>
+          </label>
+          <label className="flex items-center gap-2 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <input
+              type="checkbox"
+              checked={Boolean(form.can_share_receipt)}
+              onChange={(e) => set("can_share_receipt", e.target.checked)}
+              className="h-4 w-4 accent-wave"
+            />
+            <span className="text-sm text-mist">Allow Share Receipt</span>
+          </label>
+          <label className="flex items-start gap-2.5 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 sm:col-span-2">
+            <input
+              type="checkbox"
+              checked={form.can_view_customer_history ?? true}
+              onChange={(e) => set("can_view_customer_history", e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-wave"
+            />
+            <div>
+              <span className="text-sm font-medium text-mist">Customer History &amp; Previous Balance</span>
+              <p className="text-xs text-mist/50">Requires global toggle enabled under Settings → Rider &amp; Delivery.</p>
+            </div>
+          </label>
+        </div>
         {error && <p className="text-sm text-rose-300">{error}</p>}
         <div className="flex gap-3">
           <Button onClick={save} loading={saving} fullWidth><Check size={15} /> Save</Button>
@@ -158,10 +193,32 @@ function ProfileInfo({ rider, onUpdated }: { rider: RiderProfile; onUpdated: (r:
       <InfoRow icon={Phone} label="Phone" value={rider.phone_number} />
       <InfoRow icon={Truck} label="Vehicle" value={rider.vehicle_type} />
       <InfoRow icon={Hash} label="Vehicle number" value={rider.vehicle_number} />
-      <div className="flex gap-3 border-b border-white/10 py-2.5 last:border-0">
+      <div className="flex gap-3 border-b border-white/10 py-2.5">
         {rider.is_available
           ? <><CheckCircle2 size={15} className="mt-0.5 text-emerald-400" /><p className="text-sm text-emerald-300">Available</p></>
           : <><XCircle size={15} className="mt-0.5 text-rose-400" /><p className="text-sm text-rose-300">Not available</p></>}
+      </div>
+      <div className="grid grid-cols-2 gap-2 py-2.5">
+        <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2">
+          <Printer size={14} className={rider.can_print_receipt ? "text-emerald-400" : "text-mist/30"} />
+          <span className={cn("text-xs font-medium", rider.can_print_receipt ? "text-emerald-300" : "text-mist/50")}>
+            {rider.can_print_receipt ? "Can print receipts" : "Printing disabled"}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2">
+          <Share2 size={14} className={rider.can_share_receipt ? "text-sky-400" : "text-mist/30"} />
+          <span className={cn("text-xs font-medium", rider.can_share_receipt ? "text-sky-300" : "text-mist/50")}>
+            {rider.can_share_receipt ? "Can share receipts" : "Sharing disabled"}
+          </span>
+        </div>
+        <div className="col-span-2 flex items-center gap-2 rounded-lg border border-white/5 bg-white/5 px-3 py-2">
+          <History size={14} className={(rider.can_view_customer_history ?? true) ? "text-indigo-400" : "text-rose-400"} />
+          <span className={cn("text-xs font-medium", (rider.can_view_customer_history ?? true) ? "text-indigo-300" : "text-rose-300")}>
+            {(rider.can_view_customer_history ?? true)
+              ? "Customer history & previous balance enabled"
+              : "Customer history & previous balance disabled"}
+          </span>
+        </div>
       </div>
       <Button variant="ghost" onClick={startEdit} fullWidth className="mt-3 text-sm">Edit profile</Button>
     </div>

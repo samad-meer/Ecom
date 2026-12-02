@@ -452,6 +452,18 @@ class UserProfile(models.Model):
         default=False,
         help_text="If checked, this staff member can be assigned deliveries/orders.",
     )
+    can_print_receipt = models.BooleanField(
+        default=False,
+        help_text="If checked, this staff member or rider can print order/payment receipts.",
+    )
+    can_share_receipt = models.BooleanField(
+        default=False,
+        help_text="If checked, this staff member or rider can share receipts with customers.",
+    )
+    can_view_customer_history = models.BooleanField(
+        default=True,
+        help_text="If checked, this staff member or rider can view and share a customer's remaining previous balance and recent order history.",
+    )
     employee_id = models.CharField(max_length=50, blank=True, null=True, unique=True)
     cnic_number = models.CharField(max_length=20, blank=True, null=True)
     profile_picture = models.ImageField(upload_to='staff/profile/', blank=True, null=True)

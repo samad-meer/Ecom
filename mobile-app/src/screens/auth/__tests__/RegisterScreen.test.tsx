@@ -37,6 +37,7 @@ describe('RegisterScreen Password Toggle', () => {
     loginWithGoogle: jest.fn(),
     updateProfile: jest.fn(),
     logout: jest.fn(),
+    refreshProfile: jest.fn(),
     checkAuthStatus: jest.fn(), clearError: jest.fn(),
   };
 

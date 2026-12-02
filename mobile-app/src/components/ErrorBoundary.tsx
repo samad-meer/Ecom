@@ -23,13 +23,15 @@ interface Props {
 
 interface State {
   error: Error | null;
+  componentStack: string | null;
+  showDetails: boolean;
 }
 
 export class ErrorBoundary extends React.Component<Props, State> {
-  state: State = { error: null };
+  state: State = { error: null, componentStack: null, showDetails: false };
 
-  static getDerivedStateFromError(error: Error): State {
-    return { error };
+  static getDerivedStateFromError(error: Error): Partial<State> {
+    return { error, showDetails: __DEV__ };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
@@ -37,12 +39,17 @@ export class ErrorBoundary extends React.Component<Props, State> {
     // is for production, where nobody is: without it we only learn about a
     // crash when a rider rings up to say the app closed.
     console.error('Unhandled render error:', error, info.componentStack);
+    this.setState({ componentStack: info.componentStack || null });
     reportError(error, { componentStack: info.componentStack });
   }
 
   render() {
-    const { error } = this.state;
+    const { error, componentStack, showDetails } = this.state;
     if (!error) return this.props.children;
+
+    const stackPreview = componentStack
+      ? componentStack.trim().split('\n').slice(0, 4).join('\n')
+      : '';
 
     return (
       <View style={styles.container}>
@@ -55,23 +62,33 @@ export class ErrorBoundary extends React.Component<Props, State> {
           happening, close the app fully and open it again.
         </Text>
 
-        {/* The message is only shown in development. In production it would
-            put a stack trace in front of a customer, which tells them nothing
-            and looks broken. */}
-        {__DEV__ && (
+        {showDetails && (
           <ScrollView style={styles.detail} contentContainerStyle={styles.detailInner}>
-            <Text style={styles.detailText}>{error.message}</Text>
+            <Text style={styles.detailText}>
+              {error.name ? `${error.name}: ` : ''}{error.message}
+              {stackPreview ? `\n${stackPreview}` : ''}
+            </Text>
           </ScrollView>
         )}
 
         <TouchableOpacity
           style={styles.button}
-          onPress={() => this.setState({ error: null })}
+          onPress={() => this.setState({ error: null, componentStack: null, showDetails: false })}
           activeOpacity={0.85}
         >
           <Ionicons name="refresh" size={17} color="#fff" />
           <Text style={styles.buttonText}>Try again</Text>
         </TouchableOpacity>
+
+        {!showDetails && (
+          <TouchableOpacity
+            onPress={() => this.setState({ showDetails: true })}
+            style={styles.detailsToggle}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.detailsToggleText}>Technical details</Text>
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
@@ -104,4 +121,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14, paddingHorizontal: 28, marginTop: 22,
   },
   buttonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  detailsToggle: { marginTop: 14, paddingVertical: 6, paddingHorizontal: 12 },
+  detailsToggleText: { fontSize: 12.5, color: colors.muted, fontWeight: '600' },
 });

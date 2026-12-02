@@ -4,7 +4,7 @@ from .models import Order, OrderItem, DeliveryStatus, DeliverySettings
 
 @admin.register(DeliverySettings)
 class DeliverySettingsAdmin(admin.ModelAdmin):
-    list_display = ('id', 'rider_can_call', 'rider_can_whatsapp', 'updated_at')
+    list_display = ('id', 'rider_can_call', 'rider_can_whatsapp', 'rider_can_view_customer_history', 'updated_at')
 
     def has_add_permission(self, request):
         return not DeliverySettings.objects.exists()

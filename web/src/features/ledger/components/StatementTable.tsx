@@ -6,6 +6,7 @@ import type { LedgerEntry, LedgerStatement } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
 import { ledgerApi } from "@/lib/api";
 import { Button, Card, useToast } from "@/components/ui";
+import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/cn";
 
 const SOURCE_TINT: Record<LedgerEntry["source"], string> = {
@@ -26,8 +27,10 @@ interface StatementTableProps {
 }
 
 export function StatementTable({ statement, onChanged }: StatementTableProps) {
+  const { user } = useAuth();
   const notify = useToast();
   const [voidingId, setVoidingId] = useState<number | null>(null);
+  const canAccessReceipt = Boolean(user?.can_print_receipt || user?.can_share_receipt);
 
   const voidEntry = async (entry: LedgerEntry) => {
     const reason = window.prompt(
@@ -127,7 +130,7 @@ export function StatementTable({ statement, onChanged }: StatementTableProps) {
                 </td>
                 <td className="px-3 py-2">
                   <div className="flex items-center justify-end gap-1">
-                    {entry.receipt_number && !entry.is_reversed && (
+                    {entry.receipt_number && !entry.is_reversed && canAccessReceipt && (
                       <button
                         onClick={() => ledgerApi.downloadReceipt(entry.id, entry.receipt_number)}
                         className="rounded p-1.5 text-mist/40 transition hover:bg-white/10 hover:text-wave"

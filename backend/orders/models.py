@@ -277,6 +277,10 @@ class DeliverySettings(models.Model):
         default=True,
         help_text="Allow riders to open WhatsApp to message customers from the delivery screen.",
     )
+    rider_can_view_customer_history = models.BooleanField(
+        default=True,
+        help_text="Master toggle: allow riders to view and tell customers their remaining previous balance and recent order details.",
+    )
     delivery_confirmation_note = models.TextField(
         blank=True,
         default='Once marked as delivered, this order is locked. Any changes or corrections must be handled by the office.',
@@ -301,3 +305,40 @@ class DeliverySettings(models.Model):
         return obj
 
 
+
+
+class IdempotencyRecord(models.Model):
+    """
+    One write the phone app sent with an ``Idempotency-Key`` header.
+
+    The app saves orders, deliveries and payments on the phone while it is
+    offline and sends them when the signal returns. A send can reach the server
+    and then lose its answer on the way back, so the phone cannot tell "never
+    arrived" from "saved, reply lost" and has to send it again. The key makes
+    that repeat harmless: the second copy gets the first copy's answer back
+    instead of creating a second order or a second payment.
+
+    Written and read only by ``core.idempotency.IdempotencyMiddleware``.
+    Records older than a week are deleted by it, since the phone gives up on a
+    write long before that.
+    """
+
+    IN_PROGRESS = 'in_progress'
+    DONE = 'done'
+
+    key = models.CharField(max_length=64, unique=True)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    method = models.CharField(max_length=8)
+    path = models.CharField(max_length=255)
+    state = models.CharField(max_length=12, default=IN_PROGRESS)
+    status_code = models.PositiveSmallIntegerField(null=True, blank=True)
+    content_type = models.CharField(max_length=100, blank=True, default='')
+    response_body = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = 'Offline write record'
+        verbose_name_plural = 'Offline write records'
+
+    def __str__(self):
+        return f"{self.method} {self.path} ({self.state})"

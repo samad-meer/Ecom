@@ -17,6 +17,7 @@ import {
   PlantAnalytics,
   PricedType,
 } from '../../services/adminService';
+import { onWriteSynced } from '../../offline/outbox';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -167,6 +168,8 @@ function LedgerTab() {
   }, [day, dayOk]);
 
   useEffect(() => { load(); }, [load]);
+  // A record saved offline joins the list once the server has it.
+  useEffect(() => onWriteSynced((item) => { if (item.kind === 'plant-record') load(); }), [load]);
 
   const handleAdd = async () => {
     if (!dayOk) {
@@ -183,7 +186,7 @@ function LedgerTab() {
     if (missing.house || missing.bottles) return;
     setSubmitting(true);
     try {
-      await adminService.createPlantRecord({
+      const result = await adminService.createPlantRecord({
         date: day,
         house: house.trim(),
         bottles: parseInt(bottles, 10),
@@ -192,7 +195,14 @@ function LedgerTab() {
       });
       setHouse(''); setBottles(''); setPaidAmount(''); setNotes('');
       setShowForm(false);
-      load();
+      if (result.queued) {
+        Alert.alert(
+          'Saved on this phone',
+          'There is no internet right now. This record will be sent automatically when the signal is back, and appears in the list then.',
+        );
+      } else {
+        load();
+      }
     } catch (e: any) {
       Alert.alert('Error', `Could not add the record: ${friendlyError(e?.message)}`);
     } finally {

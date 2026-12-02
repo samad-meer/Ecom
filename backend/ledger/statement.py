@@ -43,8 +43,10 @@ def build_statement(customer, *, start=None, end=None, entry_type=None, source=N
     All balances are 'owed positive' — the negation of the stored sign — because
     that is how the printed ledger reads.
     """
+    # `customer` and `reversal` are read for every row by the serializer
+    # (customer name, is_reversed); without them each row cost two queries.
     entries = LedgerEntry.objects.filter(customer=customer).select_related(
-        'created_by', 'order', 'delivery_record',
+        'created_by', 'order', 'delivery_record', 'customer', 'reversal',
     )
 
     # Everything before the window collapses into the opening balance/stock.

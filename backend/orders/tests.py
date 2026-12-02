@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import Permission, User
@@ -193,12 +194,35 @@ class RiderDeliveryUpdateTests(TestCase):
         self.order.refresh_from_db()
         self.assertEqual(self.order.cash_amount, Decimal('500.00'))
 
-    def test_delivered_order_leaves_riders_active_list(self):
+    def test_delivered_order_stays_on_riders_list_marked_delivered(self):
+        """Since the pinned-orders change the list keeps today's and
+        yesterday's deliveries, so the app's "Delivered" tab can show them."""
         self._deliver()
         listing = self.client.get('/api/orders/delivery/orders/')
         self.assertEqual(listing.status_code, http.HTTP_200_OK)
+        row = next(o for o in listing.data if o['id'] == self.order.id)
+        self.assertEqual(row['status'], 'Delivered')
+
+    def test_riders_list_drops_orders_from_before_yesterday(self):
+        """The window is compared as plain datetimes. A `__date` lookup here
+        matched nothing on MySQL without timezone tables, which emptied the
+        rider's whole list."""
+        stale = Order.objects.create(
+            user=self.customer, total_price=Decimal('250.00'),
+            shipping_address='H-1, Block 2', status='Delivered',
+            assigned_delivery_boy=self.rider.profile,
+        )
+        three_days_ago = timezone.now() - timedelta(days=3)
+        Order.objects.filter(pk=stale.pk).update(
+            created_at=three_days_ago,
+            delivery_assigned_at=three_days_ago,
+            delivery_completed_at=three_days_ago,
+        )
+        listing = self.client.get('/api/orders/delivery/orders/')
+        self.assertEqual(listing.status_code, http.HTTP_200_OK)
         ids = [o['id'] for o in listing.data]
-        self.assertNotIn(self.order.id, ids)
+        self.assertIn(self.order.id, ids)
+        self.assertNotIn(stale.id, ids)
 
 
 class OrderDiscountTests(TestCase):

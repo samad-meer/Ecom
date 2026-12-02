@@ -8,7 +8,7 @@ const filterKey = (f: AdminOrderFilters) =>
   `${f.status ?? ""}|${f.search ?? ""}|${f.date_from ?? ""}|${f.date_to ?? ""}|${f.is_paid ?? ""}`;
 
 export function useAdminOrders(filters: AdminOrderFilters) {
-  return useAsync(() => ordersApi.adminList(filters), [filterKey(filters)]);
+  return useAsync(() => ordersApi.adminList(filters), [filterKey(filters)], { cacheKey: "admin-orders" });
 }
 
 /**
@@ -22,9 +22,9 @@ export function useAdminSummary(
   return useAsync(() => ordersApi.adminSummary(range), [
     range.date_from ?? "",
     range.date_to ?? "",
-  ]);
+  ], { cacheKey: "admin-summary" });
 }
 
 export function useDeliveryBoys() {
-  return useAsync(() => ordersApi.adminDeliveryBoys(), []);
+  return useAsync(() => ordersApi.adminDeliveryBoys(), [], { cacheKey: "delivery-boys" });
 }

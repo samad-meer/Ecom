@@ -11,7 +11,8 @@ const filterKey = (f: StatementFilters) =>
 export function useReceivables(search: string, onlyOwing: boolean) {
   return useAsync(
     () => ledgerApi.receivables({ search, only_owing: onlyOwing }),
-    [search, onlyOwing]
+    [search, onlyOwing],
+    { cacheKey: "receivables" }
   );
 }
 

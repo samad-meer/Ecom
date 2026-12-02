@@ -396,12 +396,172 @@ def render_receipt(entry):
     return _build(story, on_page=page_furniture)
 
 
-def _void_watermark(canvas):
-    """A reprint of a reversed receipt must be unmistakably void."""
+def _void_watermark(canvas, label='VOID'):
+    """A reprint of a reversed receipt or cancelled order must be unmistakable."""
     canvas.saveState()
-    canvas.setFont(FONT_BOLD, 90)
+    canvas.setFont(FONT_BOLD, 80)
     canvas.setFillColor(colors.Color(1, 0, 0, alpha=0.18))
     canvas.translate(A4[0] / 2, A4[1] / 2)
     canvas.rotate(35)
-    canvas.drawCentredString(0, 0, 'VOID')
+    canvas.drawCentredString(0, 0, label)
     canvas.restoreState()
+
+
+# ─── Order / delivery receipt ────────────────────────────────────────────────
+
+def render_order_receipt(order, issued_by=None, include_balance=True):
+    """Render an itemized receipt PDF for an order (used by admin, staff & riders)."""
+    from xml.sax.saxutils import escape
+
+    st = _styles()
+    story = []
+    cfg = _business_header(story, st, f'Order Receipt · #{order.id}')
+
+    customer = order.user
+    profile = getattr(customer, 'profile', None) if customer else None
+    customer_name = (
+        (customer.get_full_name() or customer.username)
+        if customer else (order.guest_name or 'Guest Customer')
+    )
+    customer_phone = (
+        getattr(profile, 'phone_number', None)
+        if profile else order.guest_phone
+    ) or order.guest_phone or '-'
+    customer_code = getattr(profile, 'customer_code', None) or '-'
+    rider_name = (
+        (order.assigned_delivery_boy.user.get_full_name() or order.assigned_delivery_boy.user.username)
+        if order.assigned_delivery_boy_id and order.assigned_delivery_boy and order.assigned_delivery_boy.user
+        else '-'
+    )
+    placed_at = timezone.localtime(order.created_at).strftime('%d-%b-%Y %I:%M %p')
+    payment_label = f"{order.payment_method or 'COD'} · {'Paid' if order.is_paid else 'Unpaid'}"
+
+    head = Table([
+        ['Receipt No:', f'ORD-{order.id:06d}', 'Date:', placed_at],
+        ['Customer:', customer_name[:40], 'Order Status:', order.delivery_status or order.status],
+        ['Code:', customer_code, 'Payment:', payment_label],
+        ['Phone:', customer_phone, 'Rider:', rider_name[:35]],
+    ], colWidths=[26 * mm, 62 * mm, 28 * mm, 64 * mm])
+    head.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (0, -1), FONT_BOLD),
+        ('FONTNAME', (2, 0), (2, -1), FONT_BOLD),
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    story.append(head)
+
+    address_text = (order.shipping_address or '').strip()
+    if order.shipping_label:
+        address_text = f'[{order.shipping_label}] {address_text}'.strip()
+    if address_text:
+        story.append(Spacer(1, 4))
+        story.append(Paragraph(f'<b>Delivery Address:</b> {escape(address_text)}', st['body']))
+
+    story.append(Spacer(1, 10))
+
+    rows = [['Sr', 'Item', 'Unit Price', 'Qty', 'Total']]
+    items = list(order.items.select_related('product').all())
+    for i, item in enumerate(items, start=1):
+        unit_price = Decimal(item.price or 0)
+        line_total = unit_price * Decimal(item.quantity or 0)
+        item_name = item.product.name if item.product_id and item.product else 'Item'
+        rows.append([
+            str(i),
+            item_name[:48],
+            money(unit_price),
+            str(item.quantity),
+            money(line_total),
+        ])
+
+    if not items:
+        rows.append(['', 'No line items recorded.', '', '', '-'])
+
+    items_table = Table(
+        rows, repeatRows=1,
+        colWidths=[12 * mm, 88 * mm, 28 * mm, 18 * mm, 34 * mm],
+    )
+    items_table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (-1, 0), FONT_BOLD),
+        ('FONTNAME', (0, 1), (-1, -1), FONT),
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('ALIGN', (0, 0), (0, -1), 'CENTER'),
+        ('ALIGN', (2, 0), (-1, -1), 'RIGHT'),
+        ('LINEBELOW', (0, 0), (-1, 0), 0.8, colors.black),
+        ('LINEBELOW', (0, 1), (-1, -1), 0.25, RULE),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    story.append(items_table)
+    story.append(Spacer(1, 10))
+
+    summary_rows = []
+    if order.discount_amount and Decimal(order.discount_amount) > ZERO:
+        gross = Decimal(order.gross_amount or (Decimal(order.total_price or 0) + Decimal(order.discount_amount)))
+        disc_label = f"Discount ({order.discount_category_name})" if order.discount_category_name else 'Discount'
+        summary_rows.append(['Subtotal', money(gross)])
+        summary_rows.append([disc_label[:35], f'-{money(order.discount_amount)}'])
+
+    summary_rows.append(['Order Total', f'PKR {money(order.total_price)}'])
+
+    if order.cash_received and Decimal(order.cash_amount or 0) > ZERO:
+        summary_rows.append(['Cash Received', f'PKR {money(order.cash_amount)}'])
+
+    if profile is not None and include_balance:
+        owed = -(Decimal(profile.account_balance or 0))
+        if owed > ZERO:
+            summary_rows.append(['Account Balance (Owed)', f'PKR {money(owed)}'])
+        elif owed < ZERO:
+            summary_rows.append(['Account Credit', f'PKR {money(abs(owed))}'])
+        else:
+            summary_rows.append(['Account Balance', 'Settled'])
+
+    totals_table = Table(summary_rows, colWidths=[58 * mm, 42 * mm], hAlign='RIGHT')
+    totals_table.setStyle(TableStyle([
+        ('FONTNAME', (0, 0), (-1, -1), FONT),
+        ('FONTNAME', (0, 0), (0, -1), FONT_BOLD),
+        ('FONTNAME', (1, -1), (1, -1), FONT_BOLD),
+        ('FONTSIZE', (0, 0), (-1, -1), 9.5),
+        ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
+        ('LINEABOVE', (0, 0), (-1, 0), 0.8, colors.black),
+        ('BOX', (0, 0), (-1, -1), 0.6, RULE),
+        ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+    ]))
+    story.append(totals_table)
+    story.append(Spacer(1, 8))
+
+    story.append(Paragraph(
+        f'<b>In Words:</b> {escape(amount_in_words(order.total_price))}',
+        st['small'],
+    ))
+
+    story.append(Spacer(1, 20))
+    issuer = (
+        (issued_by.get_full_name() or issued_by.username)
+        if issued_by else rider_name if rider_name != '-' else 'System'
+    )
+    sign = Table([
+        [f'Issued by: {issuer}', '____________________'],
+        ['', cfg.business_name or 'Century Sip'],
+    ], colWidths=[110 * mm, 50 * mm])
+    sign.setStyle(TableStyle([
+        ('FONTSIZE', (0, 0), (-1, -1), 9),
+        ('FONTNAME', (1, 1), (1, 1), FONT_BOLD),
+        ('ALIGN', (1, 0), (1, -1), 'CENTER'),
+    ]))
+    story.append(KeepTogether(sign))
+
+    story.append(Spacer(1, 12))
+    footer_text = escape(cfg.receipt_footer or 'Thank you for your business.')
+    story.append(Paragraph(
+        f'{footer_text}<br/>System generated — no signature required.', st['small'],
+    ))
+
+    is_cancelled = order.status == 'Cancelled'
+
+    def page_furniture(canvas, doc):
+        if is_cancelled:
+            _void_watermark(canvas, label='CANCELLED')
+        _footer(canvas, doc)
+
+    return _build(story, on_page=page_furniture)

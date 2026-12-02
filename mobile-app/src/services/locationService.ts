@@ -8,6 +8,7 @@ import { API_URL } from '../constants/config';
 import { getAuthToken } from './authService';
 import { getDeliveryOrders } from './orderService';
 import type { TrackingConfig, TrackingMode } from './adminService';
+import { flushOutboxFromBackground } from '../offline/outbox';
 
 /* ============================================================================
  *  Rider background location
@@ -347,6 +348,14 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(
     }
 
     await flushQueue(fixes.map(toPing));
+
+    // The signal is evidently good enough for pings, so it is good enough for
+    // deliveries saved offline. This sends them even when the rider never
+    // reopens the app. Capped, so a slow server cannot hold the task open.
+    await Promise.race([
+      flushOutboxFromBackground().catch(() => {}),
+      new Promise((resolve) => setTimeout(resolve, 20000)),
+    ]);
   },
 );
 

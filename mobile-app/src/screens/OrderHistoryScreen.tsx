@@ -9,13 +9,17 @@ import { ErrorState, EmptyState, StatusPill, orderStatusTone, friendlyError } fr
 import { toMapPin } from '../utils/maps';
 import { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { MainTabParamList } from '../types/navigation';
-import { getOrders, getDeliveryOrders, getDeliveryStatuses, Order, DeliveryStatus } from '../services/orderService';
+import { getOrders, getDeliveryOrders, getDeliveryStatuses, peekDeliveryOrders, peekOrders, Order, DeliveryStatus } from '../services/orderService';
+import { upsertRow, useWithPending, WithPending } from '../offline/pending';
+import { PendingChip } from '../components/OfflineBanner';
 import { useLanguage } from '../context/LanguageContext';
 import { AuthContext } from '../context/AuthContext';
 import { useFocusEffect } from '@react-navigation/native';
 import { canWhatsApp, openWhatsApp, orderDispatchMessage } from '../utils/whatsapp';
+import { printOrderReceipt, shareOrderReceipt } from '../services/documentService';
 import { callNumber, canCall } from '../utils/phone';
 import { CalendarModal } from '../components/CalendarModal';
+import { CustomerHistoryModal } from '../components/CustomerHistoryModal';
 import { isoDate } from '../utils/dateRange';
 
 type Props = BottomTabScreenProps<MainTabParamList, 'Orders'>;
@@ -40,9 +44,21 @@ const formatDateChip = (iso: string) => {
 
 export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
   const { t } = useLanguage();
-  const { user } = useContext(AuthContext);
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user, refreshProfile } = useContext(AuthContext);
+  const [receiptBusy, setReceiptBusy] = useState<string | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<{
+    customerId: number;
+    customerName: string;
+    orderId: number;
+    orderTotal: string | number;
+    canWhatsApp: boolean;
+  } | null>(null);
+  // Open on the list as it was last time (kept on the phone), then refresh it.
+  // Before, every visit started from a spinner for the whole round trip.
+  const [serverOrders, setOrders] = useState<Order[]>(() =>
+    (user?.user_type === 'delivery_boy' ? peekDeliveryOrders() : peekOrders()) ?? [],
+  );
+  const [loading, setLoading] = useState(() => serverOrders.length === 0);
   const [refreshing, setRefreshing] = useState(false);
   // The reason the last load failed. Kept apart from `orders` so a failed
   // refresh leaves the previous list on screen instead of blanking it.
@@ -53,6 +69,13 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
   const [calendarVisible, setCalendarVisible] = useState(false);
   const [riderStatusFilter, setRiderStatusFilter] = useState<'all' | 'to_deliver' | 'delivered'>('all');
   const isDeliveryBoy = user?.user_type === 'delivery_boy';
+  // Deliveries and orders saved on this phone but not sent yet, laid over the
+  // server's list. When one is sent, the server's copy of that order replaces it.
+  const orders: WithPending<Order>[] = useWithPending(
+    serverOrders,
+    isDeliveryBoy ? { update: 'rider-delivery' } : { create: 'customer-order' },
+    (_item, data) => setOrders((prev) => upsertRow(prev, data)),
+  );
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const previousOrderIdsRef = useRef<Set<number>>(new Set());
 
@@ -153,6 +176,7 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
   // Screen focus & interval auto-polling (every 10 seconds for rider)
   useFocusEffect(
     useCallback(() => {
+      void refreshProfile();
       fetchOrders();
       fetchDeliveryStatuses();
 
@@ -167,7 +191,7 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
       return () => {
         if (interval) clearInterval(interval);
       };
-    }, [isDeliveryBoy, fetchOrders, fetchDeliveryStatuses])
+    }, [isDeliveryBoy, fetchOrders, fetchDeliveryStatuses, refreshProfile])
   );
 
   const onRefresh = () => {
@@ -520,6 +544,20 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
     const riderCanWhatsApp = (item as any).delivery_settings?.rider_can_whatsapp ?? true;
     const allowCall = canCall(customerPhone) && riderCanCall;
     const allowWhatsApp = canWhatsApp(customerPhone) && riderCanWhatsApp;
+    const canPrintReceipt =
+      (item as any).receipt_permissions?.can_print_receipt ?? !!user?.can_print_receipt;
+    const canShareReceipt =
+      (item as any).receipt_permissions?.can_share_receipt ?? !!user?.can_share_receipt;
+    const canViewCustomerHistory =
+      ((item as any).can_view_customer_history ??
+        (((item as any).delivery_settings?.rider_can_view_customer_history ?? true) &&
+          (user?.can_view_customer_history ?? true))) &&
+      (item as any).customer?.history_allowed !== false;
+    const customerId: number | null = (item as any).customer?.id ?? null;
+    const prevBalanceNum =
+      canViewCustomerHistory && (item as any).customer?.account_balance != null
+        ? Number((item as any).customer.account_balance)
+        : null;
 
     return (
       <TouchableOpacity
@@ -557,6 +595,11 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
               {item.shipping_address || t('no_address', 'No address on this order')}
             </Text>
           </View>
+          {(item as WithPending<Order>)._pending ? (
+            <View style={{ marginBottom: 8 }}>
+              <PendingChip flag={(item as WithPending<Order>)._pending} />
+            </View>
+          ) : null}
 
           {/* Status badges: Priority Deliver First, Map Pin, and Delivery Status */}
           {(item.is_pinned || !!pin || (!!item.delivery_status && !!statusColor)) && (
@@ -608,7 +651,7 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
                       orderId: item.id,
                       items: item.items,
                       orderTotal: item.total_price,
-                      previousBalance: (item as any).customer?.account_balance,
+                      previousBalance: canViewCustomerHistory ? (item as any).customer?.account_balance : null,
                       isPaid: (item as any).is_paid,
                       shippingAddress: item.shipping_address,
                     }),
@@ -672,6 +715,74 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
             </View>
           </View>
 
+          {/* Dynamic customer history / balance & receipt actions granted by admin */}
+          {canViewCustomerHistory && !!customerId && (
+            <TouchableOpacity
+              style={styles.riderHistoryBtn}
+              onPress={() =>
+                setHistoryTarget({
+                  customerId,
+                  customerName,
+                  orderId: item.id,
+                  orderTotal: item.total_price,
+                  canWhatsApp: riderCanWhatsApp,
+                })
+              }
+              activeOpacity={0.85}
+            >
+              <Ionicons name="time-outline" size={16} color={colors.primaryDark} />
+              <Text style={styles.riderHistoryBtnText} numberOfLines={1}>
+                {prevBalanceNum !== null && prevBalanceNum > 0
+                  ? `History & Prev Due: PKR ${prevBalanceNum.toLocaleString('en-PK')}`
+                  : prevBalanceNum !== null && prevBalanceNum < 0
+                    ? `History & Credit: PKR ${Math.abs(prevBalanceNum).toLocaleString('en-PK')}`
+                    : 'View Customer History & Balance'}
+              </Text>
+              <Ionicons name="chevron-forward" size={15} color={colors.primaryDark} />
+            </TouchableOpacity>
+          )}
+
+          {(canPrintReceipt || canShareReceipt) && (
+            <View style={styles.riderReceiptRow}>
+              {canPrintReceipt && (
+                <TouchableOpacity
+                  style={[styles.riderReceiptBtn, styles.riderPrintBtn, receiptBusy !== null && { opacity: 0.6 }]}
+                  disabled={receiptBusy !== null}
+                  onPress={async () => {
+                    setReceiptBusy(`print-${item.id}`);
+                    try { await printOrderReceipt(item.id); }
+                    finally { setReceiptBusy(null); }
+                  }}
+                >
+                  {receiptBusy === `print-${item.id}` ? (
+                    <ActivityIndicator size="small" color={colors.primaryDark} />
+                  ) : (
+                    <Ionicons name="print-outline" size={16} color={colors.primaryDark} />
+                  )}
+                  <Text style={styles.riderPrintText}>Print Receipt</Text>
+                </TouchableOpacity>
+              )}
+              {canShareReceipt && (
+                <TouchableOpacity
+                  style={[styles.riderReceiptBtn, styles.riderShareBtn, receiptBusy !== null && { opacity: 0.6 }]}
+                  disabled={receiptBusy !== null}
+                  onPress={async () => {
+                    setReceiptBusy(`share-${item.id}`);
+                    try { await shareOrderReceipt(item.id); }
+                    finally { setReceiptBusy(null); }
+                  }}
+                >
+                  {receiptBusy === `share-${item.id}` ? (
+                    <ActivityIndicator size="small" color={colors.white} />
+                  ) : (
+                    <Ionicons name="share-social-outline" size={16} color={colors.white} />
+                  )}
+                  <Text style={styles.riderShareText}>Share Receipt</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+
           {/* A submitted delivery is final — status pill if finished. */}
           {isSubmitted && (
             <View style={styles.riderDoneRow}>
@@ -690,8 +801,12 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
     <View style={styles.orderCard}>
       <View style={styles.orderHeader}>
         <View style={styles.orderHeaderText}>
-          <Text style={styles.orderId}>{t('order_number', 'Order #')}{item.id}</Text>
+          <Text style={styles.orderId}>
+            {/* An order saved offline has no number until the server gives it one. */}
+            {item.id < 0 ? 'New order' : `${t('order_number', 'Order #')}${item.id}`}
+          </Text>
           <Text style={styles.orderDate}>{new Date(item.created_at).toLocaleDateString()}</Text>
+          <PendingChip flag={(item as WithPending<Order>)._pending} />
         </View>
         <StatusPill
           label={t(`status_${item.status.toLowerCase()}`, item.status)}
@@ -827,6 +942,17 @@ export const OrderHistoryScreen: React.FC<Props> = ({ navigation }) => {
         }}
         title={isDeliveryBoy ? 'Filter Deliveries by Date' : 'Filter Orders by Date'}
         quickPresets={true}
+      />
+
+      <CustomerHistoryModal
+        visible={historyTarget !== null}
+        onClose={() => setHistoryTarget(null)}
+        customerId={historyTarget?.customerId}
+        customerName={historyTarget?.customerName || 'Customer'}
+        currentOrderId={historyTarget?.orderId}
+        currentOrderTotal={historyTarget?.orderTotal}
+        canWhatsAppCustomer={historyTarget?.canWhatsApp}
+        onPermissionDenied={() => { void refreshProfile(); void fetchOrders(true); }}
       />
     </View>
   );
@@ -1174,6 +1300,47 @@ const styles = StyleSheet.create({
     backgroundColor: colors.successBg,
   },
   riderDoneText: { fontSize: 14, fontWeight: '800', color: colors.success },
+  riderReceiptRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 12,
+  },
+  riderReceiptBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: radius.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+  },
+  riderPrintBtn: {
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderColor: colors.primarySoft,
+  },
+  riderPrintText: { fontSize: 13, fontWeight: '800', color: colors.primaryDark },
+  riderShareBtn: { backgroundColor: colors.primary },
+  riderShareText: { fontSize: 13, fontWeight: '800', color: colors.white },
+  riderHistoryBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radius.md,
+    backgroundColor: colors.infoBg,
+    borderWidth: 1,
+    borderColor: colors.primarySoft,
+  },
+  riderHistoryBtnText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: colors.primaryDark,
+  },
   riderManageBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: colors.primary, height: 50, borderRadius: radius.md, marginTop: 14,

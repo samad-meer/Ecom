@@ -4,6 +4,7 @@ from .views import (
     OrderDetailView,
     DeliveryBoyOrderListView,
     DeliveryBoyOrderDetailView,
+    RiderCustomerHistoryView,
     RiderVisitCreateView,
     delivery_boy_stats,
     update_availability,
@@ -21,15 +22,22 @@ from .views import (
     MessageTemplateDetailView,
     MessageTemplateSetDefaultView,
     DeliverySettingsView,
+    StaffOrderListView,
+    OrderReceiptPDFView,
 )
 
 urlpatterns = [
     path('', OrderListCreateView.as_view(), name='order-list-create'),
+    path('<int:id>/receipt/', OrderReceiptPDFView.as_view(), name='order-receipt-pdf'),
     path('<int:id>/', OrderDetailView.as_view(), name='order-detail'),
+
+    # Staff receipt-scoped endpoint
+    path('staff/orders/', StaffOrderListView.as_view(), name='staff-order-list'),
 
     # Delivery boy endpoints
     path('delivery/orders/', DeliveryBoyOrderListView.as_view(), name='delivery-orders'),
     path('delivery/orders/<int:id>/', DeliveryBoyOrderDetailView.as_view(), name='delivery-order-detail'),
+    path('delivery/customers/<int:user_id>/history/', RiderCustomerHistoryView.as_view(), name='delivery-customer-history'),
     path('delivery/visits/', RiderVisitCreateView.as_view(), name='delivery-visit-create'),
     path('delivery/stats/', delivery_boy_stats, name='delivery-stats'),
     path('delivery/availability/', update_availability, name='delivery-availability'),

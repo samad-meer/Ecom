@@ -1,5 +1,55 @@
 import { API_URL } from '../constants/config';
 import { getAuthToken, authedFetch } from './authService';
+import { peekJson } from '../offline/cache';
+import { submitWrite, WriteResult } from '../offline/outbox';
+
+/** What `path` answered last time, kept on the phone, for an instant first paint. */
+const peek = <T>(path: string) => peekJson<T>(`${API_URL}${path}`);
+
+const summaryPath = (params: { date_from?: string; date_to?: string }) => {
+  const sp = new URLSearchParams();
+  if (params.date_from) sp.set('date_from', params.date_from);
+  if (params.date_to) sp.set('date_to', params.date_to);
+  const qs = sp.toString();
+  return `/orders/admin/summary/${qs ? `?${qs}` : ''}`;
+};
+
+export interface AdminOrderFilters {
+  status?: string;
+  search?: string;
+  is_paid?: boolean;
+  show_hidden?: boolean;
+  date_from?: string;
+  date_to?: string;
+}
+
+const ordersPath = (params: AdminOrderFilters) => {
+  const sp = new URLSearchParams();
+  if (params.status) sp.set('status', params.status);
+  if (params.search) sp.set('search', params.search);
+  if (params.is_paid !== undefined) sp.set('is_paid', String(params.is_paid));
+  if (params.show_hidden) sp.set('show_hidden', 'true');
+  if (params.date_from) sp.set('date_from', params.date_from);
+  if (params.date_to) sp.set('date_to', params.date_to);
+  const qs = sp.toString();
+  return `/orders/admin/${qs ? `?${qs}` : ''}`;
+};
+
+const money = (value: unknown) => Number(value || 0).toLocaleString('en-PK');
+
+/** "Order #512: Delivered, paid" — the line shown for a change waiting to be sent. */
+const describeOrderChange = (id: number, data: Record<string, unknown>) => {
+  const parts: string[] = [];
+  if (typeof data.status === 'string') parts.push(data.status);
+  if (data.is_paid !== undefined) parts.push(data.is_paid ? 'marked paid' : 'marked unpaid');
+  if (data.is_hidden !== undefined) parts.push(data.is_hidden ? 'hidden' : 'unhidden');
+  if (data.show_to_rider !== undefined) parts.push(data.show_to_rider ? 'shown to rider' : 'hidden from rider');
+  if (data.assigned_delivery_boy !== undefined) parts.push('rider changed');
+  if (data.cash_amount !== undefined || data.cash_received !== undefined) parts.push('cash updated');
+  if (data.items !== undefined) parts.push('items changed');
+  if (data.delivery_notes !== undefined || data.rider_note !== undefined) parts.push('note changed');
+  return `Order #${id}: ${parts.length ? parts.join(', ') : 'edited'}`;
+};
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -42,6 +92,10 @@ export interface AdminOrder {
   delivery_status: string;
   cash_received: boolean;
   cash_amount: number;
+  receipt_permissions?: {
+    can_print_receipt: boolean;
+    can_share_receipt: boolean;
+  };
 }
 
 export interface AdminSummary {
@@ -115,6 +169,9 @@ export interface AdminStaff {
   designation: string | null;
   employee_id: string | null;
   profile_picture_url: string | null;
+  can_print_receipt: boolean;
+  can_share_receipt: boolean;
+  can_view_customer_history: boolean;
 }
 
 export interface PlantSettings {
@@ -313,30 +370,23 @@ export const adminService = {
    * keeps the all-time totals the dashboard showed before the period filter.
    */
   getSummary(params: { date_from?: string; date_to?: string } = {}): Promise<AdminSummary> {
-    const sp = new URLSearchParams();
-    if (params.date_from) sp.set('date_from', params.date_from);
-    if (params.date_to) sp.set('date_to', params.date_to);
-    const qs = sp.toString();
-    return adminFetch(`/orders/admin/summary/${qs ? `?${qs}` : ''}`);
+    return adminFetch(summaryPath(params));
   },
 
-  getOrders(params: {
-    status?: string;
-    search?: string;
-    is_paid?: boolean;
-    show_hidden?: boolean;
-    date_from?: string;
-    date_to?: string;
-  } = {}): Promise<AdminOrder[]> {
-    const sp = new URLSearchParams();
-    if (params.status) sp.set('status', params.status);
-    if (params.search) sp.set('search', params.search);
-    if (params.is_paid !== undefined) sp.set('is_paid', String(params.is_paid));
-    if (params.show_hidden) sp.set('show_hidden', 'true');
-    if (params.date_from) sp.set('date_from', params.date_from);
-    if (params.date_to) sp.set('date_to', params.date_to);
-    const qs = sp.toString();
-    return adminFetch(`/orders/admin/${qs ? `?${qs}` : ''}`);
+  peekSummary(params: { date_from?: string; date_to?: string } = {}) {
+    return peek<AdminSummary>(summaryPath(params));
+  },
+
+  getOrders(params: AdminOrderFilters = {}): Promise<AdminOrder[]> {
+    return adminFetch(ordersPath(params));
+  },
+
+  peekOrders(params: AdminOrderFilters = {}) {
+    return peek<AdminOrder[]>(ordersPath(params));
+  },
+
+  peekDeliveryBoys() {
+    return peek<DeliveryBoy[]>('/orders/admin/delivery-boys/');
   },
 
   createOrder(payload: {
@@ -356,10 +406,17 @@ export const adminService = {
     delivery_notes?: string;
     status?: string;
     items: { product_id: number; quantity: number }[];
-  }): Promise<AdminOrder> {
-    return adminFetch('/orders/admin/', {
+  }, preview?: Partial<AdminOrder>): Promise<WriteResult<AdminOrder>> {
+    // Saved on the phone first, so an order taken over the phone with no
+    // signal is not lost (offline/outbox.ts).
+    const who = preview?.customer_name || payload.guest_name || 'customer';
+    return submitWrite<AdminOrder>({
+      kind: 'admin-order-create',
       method: 'POST',
-      body: JSON.stringify(payload),
+      url: `${API_URL}/orders/admin/`,
+      body: payload,
+      label: `New order for ${who}${preview?.total_price ? `, PKR ${money(preview.total_price)}` : ''}`,
+      preview,
     });
   },
 
@@ -384,10 +441,19 @@ export const adminService = {
     area: string;
     items: { product_id: number; quantity: number }[];
     discount_override: number | null;
-  }>): Promise<AdminOrder> {
-    return adminFetch(`/orders/admin/${id}/`, {
+  }>): Promise<WriteResult<AdminOrder>> {
+    // Saved on the phone first and sent in order (offline/outbox.ts). Lists
+    // show the new values until the server has them, except the item list,
+    // which is sent as product ids and only the server can price.
+    const { items, ...shown } = data;
+    return submitWrite<AdminOrder>({
+      kind: 'admin-order-update',
       method: 'PATCH',
-      body: JSON.stringify(data),
+      url: `${API_URL}/orders/admin/${id}/`,
+      body: data,
+      label: describeOrderChange(id, data),
+      refId: id,
+      preview: shown,
     });
   },
 
@@ -467,6 +533,9 @@ export const adminService = {
     working_status?: string;
     department?: string;
     designation?: string;
+    can_print_receipt?: boolean;
+    can_share_receipt?: boolean;
+    can_view_customer_history?: boolean;
   }): Promise<AdminStaff> {
     return adminFetch('/auth/admin/staff/', {
       method: 'POST',
@@ -485,6 +554,9 @@ export const adminService = {
     is_rider: boolean;
     vehicle_type: string;
     vehicle_number: string;
+    can_print_receipt: boolean;
+    can_share_receipt: boolean;
+    can_view_customer_history: boolean;
   }>): Promise<AdminStaff> {
     return adminFetch(`/auth/admin/staff/${id}/`, {
       method: 'PATCH',
@@ -607,10 +679,16 @@ export const adminService = {
     return adminFetch(`/plant/records/${qs ? `?${qs}` : ''}`);
   },
 
-  createPlantRecord(data: PlantRecordInput): Promise<PlantRecord> {
-    return adminFetch('/plant/records/', {
+  createPlantRecord(data: PlantRecordInput, preview?: Partial<PlantRecord>): Promise<WriteResult<PlantRecord>> {
+    // Saved on the phone first (offline/outbox.ts), so the plant can keep
+    // logging bottles with no signal.
+    return submitWrite<PlantRecord>({
+      kind: 'plant-record',
       method: 'POST',
-      body: JSON.stringify(data),
+      url: `${API_URL}/plant/records/`,
+      body: data,
+      label: `Plant: ${data.bottles} bottles for ${data.house || 'walk-in'} (${data.date})`,
+      preview,
     });
   },
 
@@ -778,10 +856,16 @@ export const adminService = {
     entry_date?: string;
     reference?: string;
     notes?: string;
-  }): Promise<LedgerEntry> {
-    return adminFetch('/ledger/payments/', {
+  }, customerName?: string): Promise<WriteResult<LedgerEntry>> {
+    // Saved on the phone first (offline/outbox.ts). The server keeps the
+    // write's id, so a payment resent after a lost answer is recorded once.
+    return submitWrite<LedgerEntry>({
+      kind: 'payment',
       method: 'POST',
-      body: JSON.stringify(data),
+      url: `${API_URL}/ledger/payments/`,
+      body: data,
+      label: `Payment PKR ${money(data.amount)}${customerName ? ` from ${customerName}` : ''}`,
+      refId: data.customer_id,
     });
   },
 
@@ -904,6 +988,25 @@ export const adminService = {
     return adminFetch(`/auth/admin/riders/${userId}/trail/${qs ? `?${qs}` : ''}`);
   },
 
+  getStaffOrders(params: {
+    status?: string;
+    search?: string;
+    is_paid?: boolean;
+    date_from?: string;
+    date_to?: string;
+  } = {}): Promise<AdminOrder[]> {
+    const sp = new URLSearchParams();
+    if (params.status) sp.set('status', params.status);
+    if (params.search) sp.set('search', params.search);
+    if (params.is_paid !== undefined) sp.set('is_paid', String(params.is_paid));
+    if (params.date_from) sp.set('date_from', params.date_from);
+    if (params.date_to) sp.set('date_to', params.date_to);
+    const qs = sp.toString();
+    return adminFetch(`/orders/staff/orders/${qs ? `?${qs}` : ''}`).then((res: any) =>
+      Array.isArray(res) ? res : res?.results ?? []
+    );
+  },
+
   getTrackingConfig(): Promise<TrackingConfig> {
     return adminFetch('/auth/tracking-config/');
   },
@@ -915,6 +1018,7 @@ export const adminService = {
   updateDeliverySettings(data: {
     rider_can_call?: boolean;
     rider_can_whatsapp?: boolean;
+    rider_can_view_customer_history?: boolean;
     delivery_confirmation_note?: string;
   }): Promise<DeliverySettings> {
     return adminFetch('/orders/delivery/settings/', {
@@ -930,6 +1034,7 @@ export interface DeliverySettings {
   id?: number;
   rider_can_call: boolean;
   rider_can_whatsapp: boolean;
+  rider_can_view_customer_history?: boolean;
   delivery_confirmation_note?: string;
   updated_at?: string;
 }

@@ -379,3 +379,135 @@ export function orderDispatchMessage(opts: OrderDispatchMessageOptions): string 
   return lines.join('\n');
 }
 
+/** Concise receipt text message for WhatsApp sharing (used only when permitted). */
+export function orderReceiptMessage(params: {
+  customerName: string;
+  orderId: number;
+  items: { product_details?: { name?: string }; quantity: number; price: number | string }[];
+  orderTotal: number | string;
+  isPaid: boolean;
+  cashReceived?: boolean;
+  cashAmount?: number | string;
+  shippingAddress?: string | null;
+}): string {
+  const {
+    customerName,
+    orderId,
+    items,
+    orderTotal,
+    isPaid,
+    cashReceived,
+    cashAmount,
+    shippingAddress,
+  } = params;
+  const lines: string[] = [
+    '*Receipt — Century Sip*',
+    `Order #${orderId} · ${customerName || 'Customer'}`,
+    '',
+    '📦 *Items:*',
+  ];
+  for (const item of items || []) {
+    lines.push(`• ${item.quantity}× ${item.product_details?.name || 'Item'} (${pkr(item.price)})`);
+  }
+  if (shippingAddress && shippingAddress.trim()) {
+    lines.push('', `📍 ${shippingAddress.trim()}`);
+  }
+  lines.push('', `💰 *Order Total:* ${pkr(orderTotal)}`);
+  if (isPaid) {
+    lines.push('Status: *PAID* ✅');
+  } else if (cashReceived && Number(cashAmount || 0) > 0) {
+    lines.push(`Cash Received: *${pkr(cashAmount)}*`);
+  } else {
+    lines.push('Status: *Cash / Balance Due*');
+  }
+  lines.push('', 'Thank you for choosing us!');
+  return lines.join('\n');
+}
+
+/** Customer remaining balance and recent order details summary for riders to tell or share. */
+export function customerHistoryMessage(params: {
+  customerName: string;
+  customerCode?: string | null;
+  remainingPreviousBalance: string | number;
+  currentOrderId?: number;
+  currentOrderTotal?: string | number;
+  bottlesHeld?: number;
+  recentOrders?: {
+    id: number;
+    created_at: string;
+    total_price: string | number;
+    status: string;
+    is_paid: boolean;
+    cash_received: boolean;
+    cash_amount: string | number;
+    items: { product_name: string; quantity: number; price: string | number }[];
+  }[];
+  recentPayments?: {
+    entry_date: string;
+    amount: string | number;
+    receipt_number?: string | null;
+    entry_type_display?: string;
+  }[];
+}): string {
+  const {
+    customerName,
+    customerCode,
+    remainingPreviousBalance,
+    currentOrderId,
+    currentOrderTotal,
+    bottlesHeld = 0,
+    recentOrders = [],
+    recentPayments = [],
+  } = params;
+
+  const prevBal = Number(remainingPreviousBalance || 0);
+  const currTotal = Number(currentOrderTotal || 0);
+  const lines: string[] = [
+    `*Customer Account & Order History — Century Sip*`,
+    `Customer: *${customerName}*${customerCode ? ` (${customerCode})` : ''}`,
+    '',
+  ];
+
+  if (prevBal > 0) {
+    lines.push(`Previous Remaining Balance: *${pkr(prevBal)} (Due)*`);
+  } else if (prevBal < 0) {
+    lines.push(`Previous Account Credit: *${pkr(Math.abs(prevBal))}*`);
+  } else {
+    lines.push('Previous Balance: *Settled (PKR 0)*');
+  }
+
+  if (currentOrderId != null) {
+    const totalDueNow = Math.max(0, prevBal + currTotal);
+    lines.push(`This Order (#${currentOrderId}): *${pkr(currTotal)}*`);
+    lines.push(`*Total Payable: ${pkr(totalDueNow)}*`);
+  }
+  if (bottlesHeld !== 0) {
+    lines.push(`Bottles Held: *${bottlesHeld}*`);
+  }
+
+  if (recentOrders.length > 0) {
+    lines.push('', '📦 *Recent Orders:*');
+    for (const o of recentOrders.slice(0, 5)) {
+      const d = new Date(o.created_at).toLocaleDateString('en-PK', { day: 'numeric', month: 'short' });
+      const itemsText = o.items.map((it) => `${it.quantity}× ${it.product_name}`).join(', ');
+      const payText = o.is_paid
+        ? 'Paid'
+        : o.cash_received && Number(o.cash_amount || 0) > 0
+          ? `Cash ${pkr(o.cash_amount)}`
+          : 'Unpaid';
+      lines.push(`• #${o.id} (${d}) · ${pkr(o.total_price)} · ${payText}${itemsText ? ` — ${itemsText}` : ''}`);
+    }
+  }
+
+  if (recentPayments.length > 0) {
+    lines.push('', '💳 *Recent Payments:*');
+    for (const p of recentPayments.slice(0, 3)) {
+      const ref = p.receipt_number ? ` (${p.receipt_number})` : '';
+      lines.push(`• ${p.entry_date}: *${pkr(Math.abs(Number(p.amount || 0)))}*${ref}`);
+    }
+  }
+
+  lines.push('', 'Thank you for choosing us!');
+  return lines.join('\n');
+}
+

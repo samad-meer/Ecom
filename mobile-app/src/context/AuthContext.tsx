@@ -1,9 +1,22 @@
-import React, { useCallback, createContext, useState, useEffect, ReactNode } from 'react';
+import React, { useCallback, createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { authService } from '../services/authService';
 import { registerForPushNotificationsAsync, sendPushTokenToBackend } from '../services/notificationService';
 import { startRiderTracking, stopRiderTracking, stopRiderTrackingForLogout } from '../services/locationService';
 import { identifyUser } from '../services/crashReporting';
+import { clearCache, setCacheUser } from '../offline/cache';
+import { setOutboxUser } from '../offline/outbox';
+
+/**
+ * Tell the offline store whose data it is holding. Called just BEFORE `user`
+ * changes, not in an effect after: screens read their saved copy while they
+ * first render, which is before any effect here would have run.
+ */
+const pointOfflineStoreAt = (userId: number | null) => {
+  setCacheUser(userId);
+  setOutboxUser(userId);
+};
 
 interface User {
   id: number;
@@ -25,6 +38,9 @@ interface User {
   vehicle_type?: string;
   vehicle_number?: string;
   is_staff?: boolean;
+  can_print_receipt?: boolean;
+  can_share_receipt?: boolean;
+  can_view_customer_history?: boolean;
   account_balance?: string;
   // Staff / rider HR fields
   employee_id?: string;
@@ -99,6 +115,7 @@ interface AuthContextType {
   loginWithGoogle: (googleAccessToken: string) => Promise<void>;
   register: (userData: any) => Promise<void>;
   updateProfile: (userData: any) => Promise<void>;
+  refreshProfile: () => Promise<void>;
   logout: () => Promise<void>;
   error: string | null;
 }
@@ -112,6 +129,7 @@ export const AuthContext = createContext<AuthContextType>({
   loginWithGoogle: async () => {},
   register: async () => {},
   updateProfile: async () => {},
+  refreshProfile: async () => {},
   logout: async () => {},
   clearError: () => {},
   error: null,
@@ -131,10 +149,43 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // sign-in, and nothing cleared it between screens — so a session that
   // expired during a profile save greeted the next person to open Sign Up.
   const clearError = useCallback(() => setError(null), []);
+  const lastProfileRefreshRef = useRef<number>(0);
+
+  const syncProfile = useCallback(async (accessToken: string, force = false) => {
+    const now = Date.now();
+    if (!force && now - lastProfileRefreshRef.current < 5000) return;
+    lastProfileRefreshRef.current = now;
+    try {
+      const freshUser = await authService.getProfile(accessToken);
+      setUser(prev =>
+        prev && JSON.stringify(prev) === JSON.stringify(freshUser) ? prev : freshUser
+      );
+      await AsyncStorage.setItem('auth_user', JSON.stringify(freshUser));
+    } catch {
+      // Keep cached profile if offline or transiently unreachable.
+    }
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    const activeToken = (await AsyncStorage.getItem('auth_token')) || token;
+    if (!activeToken) return;
+    await syncProfile(activeToken, true);
+  }, [token, syncProfile]);
 
   useEffect(() => {
     loadStorageData();
   }, []);
+
+  // Re-sync dynamic staff/rider permissions whenever the app returns to foreground.
+  useEffect(() => {
+    if (!token) return;
+    const sub = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') {
+        void syncProfile(token, false);
+      }
+    });
+    return () => sub.remove();
+  }, [token, syncProfile]);
 
   // Tag crash reports with whoever is signed in. Derived from `user` rather
   // than called at each login/logout site, so it can never disagree with the
@@ -170,8 +221,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const storedUser = await AsyncStorage.getItem('auth_user');
       
       if (storedToken && storedUser) {
+        const restored = JSON.parse(storedUser);
+        pointOfflineStoreAt(restored?.id ?? null);
         setToken(storedToken);
-        setUser(JSON.parse(storedUser));
+        setUser(restored);
+        void syncProfile(storedToken, true);
       }
     } catch (e) {
       console.error('Failed to load auth data', e);
@@ -198,6 +252,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       console.log('👤 Fetching user profile...');
       const userProfile = await authService.getProfile(accessToken);
       console.log('✅ Profile fetched:', userProfile.username, 'Type:', userProfile.user_type);
+      pointOfflineStoreAt(userProfile.id);
       setUser(userProfile);
       await AsyncStorage.setItem('auth_user', JSON.stringify(userProfile));
       
@@ -279,6 +334,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       await AsyncStorage.setItem('auth_token', accessToken);
       if (data.refresh) await AsyncStorage.setItem('refresh_token', data.refresh);
       const userProfile = await authService.getProfile(accessToken);
+      pointOfflineStoreAt(userProfile.id);
       setUser(userProfile);
       await AsyncStorage.setItem('auth_user', JSON.stringify(userProfile));
     } catch (e: any) {
@@ -309,6 +365,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
     try {
       await AsyncStorage.multiRemove(['auth_token', 'refresh_token', 'auth_user']);
+      // Saved copies of this user's data go. Their unsent changes stay on the
+      // phone, filed under their id, and are sent when they next sign in.
+      clearCache();
+      pointOfflineStoreAt(null);
       setToken(null);
       setUser(null);
     } catch (e) {
@@ -319,8 +379,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, isBootstrapping, login, loginWithGoogle, register, updateProfile, logout, error, clearError }}>
+    <AuthContext.Provider value={{ user, token, isLoading, isBootstrapping, login, loginWithGoogle, register, updateProfile, refreshProfile, logout, error, clearError }}>
       {children}
     </AuthContext.Provider>
   );
 };
+
+export const useAuth = () => useContext(AuthContext);

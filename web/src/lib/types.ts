@@ -119,7 +119,7 @@ export interface UserProfile {
   email: string;
   first_name: string;
   last_name: string;
-  user_type: "customer" | "delivery_boy" | "admin";
+  user_type: "customer" | "delivery_boy" | "staff" | "admin";
   phone_number: string | null;
   address: string | null;
   is_available: boolean;
@@ -128,6 +128,9 @@ export interface UserProfile {
   account_balance: string; // decimal string from API, positive = credit, negative = owes
   is_staff: boolean;
   can_manage_plant: boolean;
+  can_print_receipt?: boolean;
+  can_share_receipt?: boolean;
+  can_view_customer_history?: boolean;
 }
 
 /* ---------- Customer address book ---------- */
@@ -360,11 +363,17 @@ export interface ComplaintInput {
 
 /* ---------- Admin order management ---------- */
 
+export interface ReceiptPermissions {
+  can_print_receipt: boolean;
+  can_share_receipt: boolean;
+}
+
 export interface AdminOrder extends Order {
   customer_name: string;
   customer_email: string;
   customer_phone: string | null;
   customer_balance: number | null; // account balance of linked user, null for guests
+  receipt_permissions?: ReceiptPermissions;
 }
 
 export interface AdminOrderSummary {
@@ -528,6 +537,10 @@ export interface StaffProfile {
   is_rider: boolean;
   vehicle_type: string | null;
   vehicle_number: string | null;
+  // Dynamic receipt & customer history permissions
+  can_print_receipt: boolean;
+  can_share_receipt: boolean;
+  can_view_customer_history: boolean;
   // HR
   employee_id: string | null;
   cnic_number: string | null;
@@ -561,6 +574,9 @@ export interface CreateStaffPayload {
   is_rider?: boolean;
   vehicle_type?: string;
   vehicle_number?: string;
+  can_print_receipt?: boolean;
+  can_share_receipt?: boolean;
+  can_view_customer_history?: boolean;
   employee_id?: string;
   cnic_number?: string;
   date_of_birth?: string;
@@ -585,6 +601,9 @@ export interface UpdateStaffPayload {
   is_available?: boolean;
   vehicle_type?: string | null;
   vehicle_number?: string | null;
+  can_print_receipt?: boolean;
+  can_share_receipt?: boolean;
+  can_view_customer_history?: boolean;
   employee_id?: string | null;
   cnic_number?: string | null;
   date_of_birth?: string | null;

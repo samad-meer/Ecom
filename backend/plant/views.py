@@ -12,10 +12,6 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
-from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Alignment
-from openpyxl.utils import get_column_letter
-
 from accounts.permissions import user_can_override_discount
 from activities.service import log as activity_log
 
@@ -64,7 +60,8 @@ _apply_date_filters = _apply_filters
 class DeliveryRecordViewSet(viewsets.ModelViewSet):
     serializer_class = DeliveryRecordSerializer
     permission_classes = [PlantModelPermission]
-    queryset = DeliveryRecord.objects.select_related('customer').all()
+    # The serializer names each record's customer type and bottle type too.
+    queryset = DeliveryRecord.objects.select_related('customer', 'customer_type', 'bottle_type').all()
 
     def get_queryset(self):
         return _apply_filters(super().get_queryset(), self.request.query_params)
@@ -283,6 +280,13 @@ def plant_analytics(request):
 @permission_classes([CanAccessPlant])
 def plant_export(request):
     """Export the (optionally date-filtered) records as an .xlsx workbook."""
+    # Imported here, not at the top: openpyxl takes about a third of a second
+    # to load, and a top-level import paid that on every server start-up, for
+    # a button that is pressed now and then.
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    from openpyxl.utils import get_column_letter
+
     params = request.query_params
     qs = _apply_filters(
         DeliveryRecord.objects.select_related(

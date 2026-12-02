@@ -166,12 +166,31 @@ export const AdminCreateOrderScreen: React.FC = () => {
       payload.guest_phone = guestPhone || undefined;
     }
 
+    // How the order shows in the orders list until it reaches the server.
+    const customer = mode === 'existing' ? customers.find(c => c.id === selectedCustomerId) : undefined;
+    const preview = {
+      customer_name: customer?.name || guestName.trim() || 'Guest',
+      guest_name: mode === 'existing' ? null : guestName.trim(),
+      total_price: total,
+      status: 'Processing',
+      is_paid: false,
+      is_hidden: false,
+      shipping_address: [address.house_number, address.portion, address.block, address.area]
+        .map(p => p.trim()).filter(Boolean).join(', '),
+      created_at: new Date().toISOString(),
+      items: [],
+    };
+
     setSaving(true);
     try {
-      const created = await adminService.createOrder(payload);
+      const result = await adminService.createOrder(payload, preview);
       Alert.alert(
-        created?.id ? `Order #${created.id} created` : 'Order created',
-        'It is now in the orders list, ready to assign to a rider.',
+        result.queued
+          ? 'Order saved on this phone'
+          : result.data?.id ? `Order #${result.data.id} created` : 'Order created',
+        result.queued
+          ? 'There is no internet right now. The order will be sent automatically when the signal is back, and gets its number then.'
+          : 'It is now in the orders list, ready to assign to a rider.',
         [{ text: 'Done', onPress: () => navigation.goBack() }],
       );
     } catch (e: any) {

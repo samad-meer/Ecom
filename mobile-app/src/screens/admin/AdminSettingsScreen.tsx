@@ -562,10 +562,12 @@ const DEFAULT_DELIVERY_CONFIRMATION_NOTE =
 function RiderContactSection() {
   const [canCall, setCanCall] = useState(true);
   const [canWhatsApp, setCanWhatsApp] = useState(true);
+  const [canViewHistory, setCanViewHistory] = useState(true);
   const [note, setNote] = useState(DEFAULT_DELIVERY_CONFIRMATION_NOTE);
 
   const [savedCall, setSavedCall] = useState(true);
   const [savedWhatsApp, setSavedWhatsApp] = useState(true);
+  const [savedViewHistory, setSavedViewHistory] = useState(true);
   const [savedNote, setSavedNote] = useState(DEFAULT_DELIVERY_CONFIRMATION_NOTE);
 
   const [loading, setLoading] = useState(true);
@@ -580,6 +582,9 @@ function RiderContactSection() {
         setSavedCall(s.rider_can_call);
         setCanWhatsApp(s.rider_can_whatsapp);
         setSavedWhatsApp(s.rider_can_whatsapp);
+        const historyEnabled = s.rider_can_view_customer_history ?? true;
+        setCanViewHistory(historyEnabled);
+        setSavedViewHistory(historyEnabled);
         const fetchedNote = s.delivery_confirmation_note?.trim() || DEFAULT_DELIVERY_CONFIRMATION_NOTE;
         setNote(fetchedNote);
         setSavedNote(fetchedNote);
@@ -593,6 +598,7 @@ function RiderContactSection() {
   const dirty =
     canCall !== savedCall ||
     canWhatsApp !== savedWhatsApp ||
+    canViewHistory !== savedViewHistory ||
     note.trim() !== savedNote.trim();
 
   const effectiveNote = note.trim() || DEFAULT_DELIVERY_CONFIRMATION_NOTE;
@@ -603,12 +609,16 @@ function RiderContactSection() {
       const updated = await adminService.updateDeliverySettings({
         rider_can_call: canCall,
         rider_can_whatsapp: canWhatsApp,
+        rider_can_view_customer_history: canViewHistory,
         delivery_confirmation_note: note.trim() || DEFAULT_DELIVERY_CONFIRMATION_NOTE,
       });
       setCanCall(updated.rider_can_call);
       setSavedCall(updated.rider_can_call);
       setCanWhatsApp(updated.rider_can_whatsapp);
       setSavedWhatsApp(updated.rider_can_whatsapp);
+      const savedHistory = updated.rider_can_view_customer_history ?? true;
+      setCanViewHistory(savedHistory);
+      setSavedViewHistory(savedHistory);
       const updatedNote = updated.delivery_confirmation_note?.trim() || DEFAULT_DELIVERY_CONFIRMATION_NOTE;
       setNote(updatedNote);
       setSavedNote(updatedNote);
@@ -623,6 +633,7 @@ function RiderContactSection() {
   const handleDiscard = () => {
     setCanCall(savedCall);
     setCanWhatsApp(savedWhatsApp);
+    setCanViewHistory(savedViewHistory);
     setNote(savedNote);
   };
 
@@ -680,6 +691,20 @@ function RiderContactSection() {
               </Text>
             </View>
           )}
+
+          {/* Customer history & remaining previous balance (master switch) */}
+          <View style={rcs.tile}>
+            <View style={[rcs.iconWrap, { backgroundColor: colors.infoBg }]}>
+              <Ionicons name="time-outline" size={20} color={colors.primaryDark} />
+            </View>
+            <View style={rcs.tileInfo}>
+              <Text style={rcs.tileTitle}>Customer History &amp; Previous Balance</Text>
+              <Text style={rcs.tileSub}>
+                Master switch: let riders view and tell customer remaining previous balance and recent orders (per-rider toggle in Staff/Riders)
+              </Text>
+            </View>
+            <Toggle value={canViewHistory} onValueChange={setCanViewHistory} />
+          </View>
 
           {/* Delivery Confirmation Note Input */}
           <View style={rcs.noteContainer}>

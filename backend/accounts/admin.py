@@ -179,14 +179,28 @@ class DiscountCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(UserProfile)
 class UserProfileAdmin(admin.ModelAdmin):
-    list_display = ('user', 'user_type', 'phone_number', 'custom_bottle_price', 'is_available', 'vehicle_type')
-    list_filter = ('user_type', 'is_available', 'vehicle_type')
+    list_display = (
+        'user', 'user_type', 'phone_number', 'custom_bottle_price',
+        'is_available', 'can_print_receipt', 'can_share_receipt',
+        'can_view_customer_history', 'vehicle_type',
+    )
+    list_filter = (
+        'user_type', 'is_available', 'can_print_receipt',
+        'can_share_receipt', 'can_view_customer_history', 'vehicle_type',
+    )
     search_fields = ('user__username', 'user__email', 'phone_number', 'vehicle_number')
-    list_editable = ('user_type', 'custom_bottle_price', 'is_available')
+    list_editable = (
+        'user_type', 'custom_bottle_price', 'is_available',
+        'can_print_receipt', 'can_share_receipt', 'can_view_customer_history',
+    )
 
     fieldsets = (
         ('User Information', {
             'fields': ('user', 'user_type', 'expo_push_token')
+        }),
+        ('Receipt & Customer History Permissions', {
+            'fields': ('can_print_receipt', 'can_share_receipt', 'can_view_customer_history'),
+            'description': 'Dynamic rights controlling whether riders or staff can print/share receipts or see customer balance & order history.',
         }),
         ('Plant Pricing', {
             'fields': ('custom_bottle_price',),

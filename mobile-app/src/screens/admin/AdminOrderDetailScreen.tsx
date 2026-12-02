@@ -12,6 +12,8 @@ import { OrderLocationMap } from '../../components/OrderLocationMap';
 import { KeyboardAwareScrollView } from '../../components/KeyboardAwareScrollView';
 import { canWhatsApp, openWhatsApp, orderDispatchMessage } from '../../utils/whatsapp';
 import { callNumber, canCall } from '../../utils/phone';
+import { printOrderReceipt, shareOrderReceipt } from '../../services/documentService';
+import { useAuth } from '../../context/AuthContext';
 import { AdminEditOrderModal } from './AdminEditOrderModal';
 
 interface RouteParams {
@@ -33,14 +35,36 @@ const STATUS_FILL: Record<string, string> = {
 export const AdminOrderDetailScreen: React.FC = () => {
   const route = useRoute();
   const { order: initial, deliveryBoys } = route.params as RouteParams;
+  const { user } = useAuth();
 
   const [order, setOrder] = useState<AdminOrder>(initial);
   const [saving, setSaving] = useState<string | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState<'print' | 'share' | null>(null);
   const [notes, setNotes] = useState(order.delivery_notes || '');
   const [editingNotes, setEditingNotes] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [templates, setTemplates] = useState<MessageTemplate[]>([]);
   const [templatePickerVisible, setTemplatePickerVisible] = useState(false);
+
+  const isFullAdmin =
+    user?.user_type === 'admin' ||
+    (!!user?.is_staff && user?.user_type !== 'staff' && user?.user_type !== 'delivery_boy');
+  const canPrintReceipt =
+    order.receipt_permissions?.can_print_receipt ?? (isFullAdmin || !!user?.can_print_receipt);
+  const canShareReceipt =
+    order.receipt_permissions?.can_share_receipt ?? (isFullAdmin || !!user?.can_share_receipt);
+
+  const handlePrintReceipt = async () => {
+    setReceiptBusy('print');
+    try { await printOrderReceipt(order.id); }
+    finally { setReceiptBusy(null); }
+  };
+
+  const handleShareReceipt = async () => {
+    setReceiptBusy('share');
+    try { await shareOrderReceipt(order.id); }
+    finally { setReceiptBusy(null); }
+  };
 
   useEffect(() => {
     adminService.getMessageTemplates().then(setTemplates).catch(() => {});
@@ -73,9 +97,16 @@ export const AdminOrderDetailScreen: React.FC = () => {
   const patch = async (field: string, data: object) => {
     setSaving(field);
     try {
-      const updated = await adminService.updateOrder(order.id, data);
-      setOrder(updated);
+      const result = await adminService.updateOrder(order.id, data);
+      // Offline the change waits on the phone; show it as made meanwhile.
+      setOrder(result.queued ? { ...order, ...data } : result.data);
       if (field === 'notes') setEditingNotes(false);
+      if (result.queued) {
+        Alert.alert(
+          'Saved on this phone',
+          'There is no internet right now. This change will be sent automatically when the signal is back.',
+        );
+      }
     } catch (e: any) {
       Alert.alert('Error', e?.message ? friendlyError(e.message) : 'Update failed.');
     } finally {
@@ -212,6 +243,45 @@ export const AdminOrderDetailScreen: React.FC = () => {
                   <Ionicons name="chevron-down" size={14} color={colors.ink} />
                 </TouchableOpacity>
               </View>
+            )}
+          </View>
+        )}
+
+        {(canPrintReceipt || canShareReceipt) && (
+          <View style={styles.receiptActions}>
+            {canPrintReceipt && (
+              <TouchableOpacity
+                style={[styles.contactBtn, styles.printBtn, receiptBusy !== null && { opacity: 0.6 }]}
+                onPress={handlePrintReceipt}
+                disabled={receiptBusy !== null}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Print receipt for order #${order.id}`}
+              >
+                {receiptBusy === 'print' ? (
+                  <ActivityIndicator size="small" color={colors.primaryDark} />
+                ) : (
+                  <Ionicons name="print-outline" size={18} color={colors.primaryDark} />
+                )}
+                <Text style={styles.printBtnText}>Print Receipt</Text>
+              </TouchableOpacity>
+            )}
+            {canShareReceipt && (
+              <TouchableOpacity
+                style={[styles.contactBtn, styles.shareReceiptBtn, receiptBusy !== null && { opacity: 0.6 }]}
+                onPress={handleShareReceipt}
+                disabled={receiptBusy !== null}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={`Share receipt PDF for order #${order.id}`}
+              >
+                {receiptBusy === 'share' ? (
+                  <ActivityIndicator size="small" color={colors.ink} />
+                ) : (
+                  <Ionicons name="document-text-outline" size={18} color={colors.ink} />
+                )}
+                <Text style={styles.shareReceiptBtnText}>Share Receipt PDF</Text>
+              </TouchableOpacity>
             )}
           </View>
         )}
@@ -695,6 +765,19 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderLeftColor: 'rgba(10,31,68,0.15)',
   },
+  receiptActions: { flexDirection: 'row', gap: 10, marginTop: 10 },
+  printBtn: {
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderColor: colors.primarySoft,
+  },
+  printBtnText: { color: colors.primaryDark, fontSize: fontSize.sm, fontWeight: '800' },
+  shareReceiptBtn: {
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  shareReceiptBtnText: { color: colors.ink, fontSize: fontSize.sm, fontWeight: '800' },
 
   sheetOverlay: {
     flex: 1,

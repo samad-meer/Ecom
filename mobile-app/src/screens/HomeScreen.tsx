@@ -144,24 +144,9 @@ export const HomeScreen: React.FC = () => {
 
   const handleQuantity = (product: Product, quantity: number) => updateQuantity(product.id, quantity);
 
-  if (loading && products.length === 0) {
-    return <LoadingScreen message="Loading products…" />;
-  }
-
-  // A failed refresh must not throw away a catalogue that is already on screen
-  // (and the cart bar with it): the full-screen error is only for a first load
-  // that brought nothing. Otherwise the failure shows as a banner in the list.
-  if (error && products.length === 0) {
-    return (
-      <View style={styles.centerContainer}>
-        <Text style={styles.errorText}>{friendlyError(error)}</Text>
-        <TouchableOpacity style={styles.retryBtn} onPress={refetch}>
-          <Text style={styles.retryText}>{t('tap_retry', 'Tap to retry')}</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
-
+  // Every hook must run before the early returns below. A hook after them runs
+  // on some renders and not others, and React then throws: the screen showed
+  // "Something went wrong" as soon as the first product list arrived.
   const name = user?.first_name || user?.username || '';
   const cartCount = getCartCount();
   const [pullRefreshing, setPullRefreshing] = useState(false);
@@ -210,6 +195,24 @@ export const HomeScreen: React.FC = () => {
       ),
     });
   }, [navigation, handlePullRefresh, pullRefreshing, cartCount]);
+
+  if (loading && products.length === 0) {
+    return <LoadingScreen message="Loading products…" />;
+  }
+
+  // A failed refresh must not throw away a catalogue that is already on screen
+  // (and the cart bar with it): the full-screen error is only for a first load
+  // that brought nothing. Otherwise the failure shows as a banner in the list.
+  if (error && products.length === 0) {
+    return (
+      <View style={styles.centerContainer}>
+        <Text style={styles.errorText}>{friendlyError(error)}</Text>
+        <TouchableOpacity style={styles.retryBtn} onPress={refetch}>
+          <Text style={styles.retryText}>{t('tap_retry', 'Tap to retry')}</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   const header = (
     <View>

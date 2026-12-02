@@ -10,6 +10,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, fontSize, card, pagePadding } from '../../theme';
 import { ErrorState, EmptyState, StatusPill, orderStatusTone, friendlyError } from '../../components/ui';
 import { adminService, AdminOrder, DeliveryBoy } from '../../services/adminService';
+import { upsertRow, useWithPending, WithPending } from '../../offline/pending';
+import { PendingChip } from '../../components/OfflineBanner';
 import { useRefetchOnFocus } from '../../hooks/useRefetchOnFocus';
 import { RootStackParamList, AdminTabParamList } from '../../types/navigation';
 import { CalendarModal } from '../../components/CalendarModal';
@@ -45,7 +47,8 @@ function OrderCard({ order, onPress }: { order: AdminOrder; onPress: () => void 
             {/* Phone marker: a call-in guest, not a registered account. */}
             {!!order.guest_name && <Ionicons name="call" size={14} color={colors.primary} />}
           </View>
-          <Text style={styles.orderMeta}>#{order.id} · {date}</Text>
+          <Text style={styles.orderMeta}>{order.id > 0 ? `#${order.id}` : 'New'} · {date}</Text>
+          <PendingChip flag={(order as WithPending<AdminOrder>)._pending} />
         </View>
         <Text style={styles.orderTotal}>PKR {Number(order.total_price).toLocaleString()}</Text>
       </View>
@@ -78,8 +81,14 @@ export const AdminOrdersScreen: React.FC = () => {
   const navigation = useNavigation<Nav>();
   const route = useRoute<RouteProp<AdminTabParamList, 'AdminOrders'>>();
 
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [serverOrders, setOrders] = useState<AdminOrder[]>([]);
   const [deliveryBoys, setDeliveryBoys] = useState<DeliveryBoy[]>([]);
+  // Orders created or changed on this phone that the server does not have yet.
+  const orders = useWithPending(
+    serverOrders,
+    { update: 'admin-order-update', create: 'admin-order-create' },
+    (_item, data) => setOrders((prev) => upsertRow(prev, data)),
+  );
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,18 +122,29 @@ export const AdminOrdersScreen: React.FC = () => {
 
   const load = useCallback(async (isRefresh = false) => {
     const id = ++requestId.current;
-    if (!isRefresh) setLoading(true);
+    const filters = {
+      status: statusFilter !== 'All' ? statusFilter : undefined,
+      search: search || undefined,
+      is_paid: paidFilter !== null ? paidFilter : undefined,
+      show_hidden: showHidden,
+      date_from: dateFrom || undefined,
+      date_to: dateTo || undefined,
+    };
+    // Show this filter's list as it was last time at once, and replace it
+    // when the server answers, instead of a spinner for the whole round trip.
+    const saved = isRefresh ? undefined : adminService.peekOrders(filters);
+    if (saved) {
+      setOrders(saved);
+      const savedRiders = adminService.peekDeliveryBoys();
+      if (savedRiders) setDeliveryBoys(savedRiders);
+      setLoading(false);
+    } else if (!isRefresh) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const [orderData, riders] = await Promise.all([
-        adminService.getOrders({
-          status: statusFilter !== 'All' ? statusFilter : undefined,
-          search: search || undefined,
-          is_paid: paidFilter !== null ? paidFilter : undefined,
-          show_hidden: showHidden,
-          date_from: dateFrom || undefined,
-          date_to: dateTo || undefined,
-        }),
+        adminService.getOrders(filters),
         adminService.getDeliveryBoys(),
       ]);
       if (id !== requestId.current) return;
@@ -135,7 +155,7 @@ export const AdminOrdersScreen: React.FC = () => {
       setError(e?.message || 'Could not load orders.');
       // A refresh keeps the last good list on screen; a new filter must not
       // keep showing the previous filter's orders under the wrong chip.
-      if (!isRefresh) setOrders([]);
+      if (!isRefresh && !saved) setOrders([]);
     } finally {
       if (id === requestId.current) {
         setLoading(false);
@@ -318,7 +338,8 @@ export const AdminOrdersScreen: React.FC = () => {
             renderItem={({ item }) => (
               <OrderCard
                 order={item}
-                onPress={() => navigation.navigate('AdminOrderDetail', { order: item, deliveryBoys })}
+                // An order still waiting on the phone has no server record to open.
+                onPress={() => { if (item.id > 0) navigation.navigate('AdminOrderDetail', { order: item, deliveryBoys }); }}
               />
             )}
             ListEmptyComponent={

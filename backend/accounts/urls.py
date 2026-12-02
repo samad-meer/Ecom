@@ -17,6 +17,7 @@ from .views import (
     AdminResetPasswordView, AdminSendNotificationView, AdminNotificationHistoryView,
     NotificationTemplateListCreateView, NotificationTemplateDetailView,
     GoogleAuthView, MobileProfileConfigView, AdminMobileProfileConfigView,
+    SignInRateThrottle,
     RiderLocationView, AdminRiderLocationListView, AdminRiderTrailView,
     TrackingConfigView,
 )
@@ -42,7 +43,7 @@ urlpatterns = [
     path('admin/discount-categories/<int:pk>/', AdminDiscountCategoryDetailView.as_view(),
          name='admin-discount-category-detail'),
     path('google/', GoogleAuthView.as_view(), name='google_auth'),
-    path('login/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('login/', TokenObtainPairView.as_view(throttle_classes=[SignInRateThrottle]), name='token_obtain_pair'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('profile/', UserProfileView.as_view(), name='profile'),
     path('change-password/', ChangePasswordView.as_view(), name='change_password'),

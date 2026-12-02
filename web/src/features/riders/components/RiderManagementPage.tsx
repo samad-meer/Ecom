@@ -11,6 +11,9 @@ import {
   Plus,
   Search,
   Users,
+  Printer,
+  Share2,
+  History,
 } from "lucide-react";
 import type { RiderProfile } from "@/lib/types";
 import { cn } from "@/lib/cn";
@@ -117,6 +120,28 @@ function RiderCard({
         {(rider.vehicle_type || rider.vehicle_number) && (
           <span>
             {[rider.vehicle_type, rider.vehicle_number].filter(Boolean).join(" · ")}
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {rider.can_print_receipt && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
+            <Printer size={10} /> Print Receipt
+          </span>
+        )}
+        {rider.can_share_receipt && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/25 bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold text-sky-300">
+            <Share2 size={10} /> Share Receipt
+          </span>
+        )}
+        {(rider.can_view_customer_history ?? true) ? (
+          <span className="inline-flex items-center gap-1 rounded-full border border-indigo-400/25 bg-indigo-400/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-300">
+            <History size={10} /> History &amp; Balance
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-400/10 px-2 py-0.5 text-[10px] font-semibold text-rose-300">
+            <History size={10} /> History Hidden
           </span>
         )}
       </div>

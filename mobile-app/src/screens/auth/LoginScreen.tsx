@@ -5,6 +5,8 @@ import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform,
   ScrollView, Dimensions, Animated, Easing,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { AuthContext } from '../../context/AuthContext';
 import { useNavigation } from '@react-navigation/native';
@@ -22,13 +24,16 @@ import {
 
 const { height: SCREEN_H } = Dimensions.get('window');
 const BRAND_BLUE = colors.primary;
-const BRAND_DARK = colors.ink;
 
-const FEATURE_PILLS = ['💧 Fresh & Pure', '🚴 Fast Delivery', '📱 Track Orders'];
+const FEATURE_PILLS: { icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
+  { icon: 'water-outline', label: 'Pure & Tested' },
+  { icon: 'flash-outline', label: 'Fast Delivery' },
+  { icon: 'location-outline', label: 'Live Tracking' },
+];
 
 /** Accent bar under the greeting, and the light that travels along it. */
-const ACCENT_W = 52;
-const ACCENT_SHEEN_W = 16;
+const ACCENT_W = 56;
+const ACCENT_SHEEN_W = 18;
 
 /**
  * Animation runs on RN's built-in Animated API rather than Reanimated, which
@@ -36,8 +41,8 @@ const ACCENT_SHEEN_W = 16;
  * transform/opacity animation uses the native driver; the only one that cannot
  * is the field focus tint, because colour is a layout prop.
  */
-
 const LoginScreen = () => {
+  const insets = useSafeAreaInsets();
   const { name: brandName } = useBrand();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -53,23 +58,16 @@ const LoginScreen = () => {
   const reducedMotion = useReducedMotion();
 
   // ── Animation values ───────────────────────────────────────────────────────
-  // Entrance: each group settles slightly after the one above it, so the eye is
-  // led from the logo down to the button rather than everything appearing at once.
   const logoIn = useRef(new Animated.Value(0)).current;
   const titleIn = useRef(new Animated.Value(0)).current;
   const pillIns = useRef(FEATURE_PILLS.map(() => new Animated.Value(0))).current;
   const cardIn = useRef(new Animated.Value(0)).current;
 
-  // Ambient: two ripples leaving the logo like a drop hitting water, half a
-  // period apart, plus a slow drift on the background circles.
   const rippleA = useRef(new Animated.Value(0)).current;
   const rippleB = useRef(new Animated.Value(0)).current;
   const drift = useRef(new Animated.Value(0)).current;
 
-  // Greeting. Deliberately animated as whole strings rather than split into
-  // characters: `welcome_back` is admin-translated and may arrive as Urdu,
-  // whose letters join up — rendering one <Text> per character would break the
-  // ligatures and print nonsense.
+  // Greeting animated as a whole string so Urdu/RTL ligatures stay intact.
   const greetIn = useRef(new Animated.Value(0)).current;
   const accentIn = useRef(new Animated.Value(0)).current;
   const subIn = useRef(new Animated.Value(0)).current;
@@ -81,8 +79,6 @@ const LoginScreen = () => {
   const btnScale = useRef(new Animated.Value(1)).current;
   const shake = useRef(new Animated.Value(0)).current;
 
-  // Entrance — run once. Under reduce-motion everything jumps to its resting
-  // state, which must still happen or the screen would render invisible.
   useEffect(() => {
     const settled: Animated.Value[] = [
       logoIn, titleIn, ...pillIns, cardIn, greetIn, accentIn, subIn,
@@ -93,45 +89,41 @@ const LoginScreen = () => {
     }
 
     const animation = Animated.parallel([
-      Animated.stagger(90, [
+      Animated.stagger(80, [
         Animated.spring(logoIn, {
           toValue: 1, friction: 6, tension: 48, useNativeDriver: true,
         }),
         Animated.timing(titleIn, {
-          toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+          toValue: 1, duration: 400, easing: Easing.out(Easing.cubic), useNativeDriver: true,
         }),
         ...pillIns.map(value =>
           Animated.timing(value, {
-            toValue: 1, duration: 360, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+            toValue: 1, duration: 340, easing: Easing.out(Easing.cubic), useNativeDriver: true,
           }),
         ),
       ]),
-      // Starts while the pills are still arriving, so the card feels like it is
-      // rising to meet them instead of queueing behind them.
       Animated.sequence([
-        Animated.delay(180),
+        Animated.delay(160),
         Animated.spring(cardIn, {
           toValue: 1, friction: 9, tension: 52, useNativeDriver: true,
         }),
       ]),
-      // The greeting lands once the card has arrived, so it reads as the card
-      // speaking rather than as one more thing flying in alongside it.
       Animated.sequence([
-        Animated.delay(430),
+        Animated.delay(400),
         Animated.parallel([
           Animated.spring(greetIn, {
             toValue: 1, friction: 7, tension: 58, useNativeDriver: true,
           }),
           Animated.sequence([
-            Animated.delay(150),
+            Animated.delay(140),
             Animated.timing(accentIn, {
-              toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+              toValue: 1, duration: 500, easing: Easing.out(Easing.cubic), useNativeDriver: true,
             }),
           ]),
           Animated.sequence([
-            Animated.delay(230),
+            Animated.delay(220),
             Animated.timing(subIn, {
-              toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+              toValue: 1, duration: 400, easing: Easing.out(Easing.cubic), useNativeDriver: true,
             }),
           ]),
         ]),
@@ -142,13 +134,9 @@ const LoginScreen = () => {
     return () => animation.stop();
   }, [reducedMotion, logoIn, titleIn, pillIns, cardIn, greetIn, accentIn, subIn]);
 
-  // Ambient loops. Skipped entirely under reduce-motion — the values stay at 0,
-  // where the ripples interpolate to fully transparent.
   useEffect(() => {
     if (reducedMotion) return;
 
-    // resetBeforeIteration (the default) snaps back to 0 each pass, so one
-    // timing is a whole ripple.
     const rippleLoop = (value: Animated.Value) =>
       Animated.loop(
         Animated.timing(value, {
@@ -169,9 +157,6 @@ const LoginScreen = () => {
       ]),
     );
 
-    // A light travelling along the accent bar under the greeting. Long pause
-    // between passes — it should catch the eye once, not flicker away in the
-    // corner of it while someone is typing a password.
     const sheenLoop = Animated.loop(
       Animated.sequence([
         Animated.delay(2600),
@@ -184,8 +169,6 @@ const LoginScreen = () => {
     loopA.start();
     driftLoop.start();
     sheenLoop.start();
-    // Half a period late, so the two rings are always on opposite phases. A
-    // delay inside the loop would push the period out to 4.2s instead.
     const phaseOffset = setTimeout(() => loopB.start(), 1400);
 
     return () => {
@@ -197,8 +180,6 @@ const LoginScreen = () => {
     };
   }, [reducedMotion, rippleA, rippleB, drift, sheen]);
 
-  // A rejected login returns the same screen with an error line that is easy to
-  // miss, so the card flinches once to say the attempt was actually received.
   useEffect(() => {
     if (!error || reducedMotion) return;
     shake.setValue(0);
@@ -215,13 +196,10 @@ const LoginScreen = () => {
       toValue,
       duration: 180,
       easing: Easing.out(Easing.quad),
-      // Colour is not a transform, so this one cannot go to the native thread.
       useNativeDriver: false,
     }).start();
   }, []);
 
-  // Pre-fill from the last "remember me" login. Runs before the user can
-  // type, and never overwrites anything they have already entered.
   useEffect(() => {
     let cancelled = false;
     loadRememberedCredentials()
@@ -237,9 +215,6 @@ const LoginScreen = () => {
   }, []);
 
   const handleLogin = async () => {
-    // Marked on the fields themselves. A dialog saying "fill in all fields"
-    // covers the form it is complaining about and makes the person find the
-    // empty box for themselves.
     const missing: { username?: string; password?: string } = {};
     if (!username.trim()) missing.username = t('username_required', 'Enter your username');
     if (!password) missing.password = t('password_required', 'Enter your password');
@@ -248,8 +223,6 @@ const LoginScreen = () => {
 
     try {
       await login({ username, password });
-      // Only after the server accepts them — remembering a rejected password
-      // would pre-fill a login that is guaranteed to fail.
       if (remember) {
         await saveRememberedCredentials(username, password);
       } else {
@@ -263,10 +236,9 @@ const LoginScreen = () => {
   // ── Derived styles ─────────────────────────────────────────────────────────
   const rippleStyle = (value: Animated.Value) => ({
     transform: [
-      { scale: value.interpolate({ inputRange: [0, 1], outputRange: [1, 2.2] }) },
+      { scale: value.interpolate({ inputRange: [0, 1], outputRange: [1, 2.25] }) },
     ],
-    // Fades in fast, then spends the rest of the pass dissolving outward.
-    opacity: value.interpolate({ inputRange: [0, 0.12, 1], outputRange: [0, 0.32, 0] }),
+    opacity: value.interpolate({ inputRange: [0, 0.14, 1], outputRange: [0, 0.34, 0] }),
   });
 
   const fieldStyle = (value: Animated.Value) => ({
@@ -281,45 +253,57 @@ const LoginScreen = () => {
     ],
   });
 
+  const brandText = typeof brandName === 'string' && brandName.trim() ? brandName.trim() : 'Century Sip';
+  const brandParts = brandText.split(/\s+/);
+  const brandFirst = brandParts.length > 1 ? brandParts.slice(0, -1).join(' ') : brandText;
+  const brandLast = brandParts.length > 1 ? brandParts[brandParts.length - 1] : '';
+
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.root}
     >
+      <StatusBar style="light" />
       <ScrollView
-        contentContainerStyle={styles.scroll}
+        contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(insets.bottom, 16) }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        bounces={false}
       >
-        {/* ── Brand hero ─────────────────────────────────────────── */}
-        <View style={styles.hero}>
-          {/* Decorative circles, drifting slowly so the backdrop is never
-              completely still without ever pulling focus. */}
+        {/* ── Layered Deep-Ocean Brand Hero ─────────────────────────────────── */}
+        <View style={[styles.hero, { paddingTop: Math.max(insets.top, 24) + 18 }]}>
           <Animated.View
             style={[
-              styles.decCircle1,
+              styles.auroraOrb1,
               {
                 transform: [
-                  { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, 18] }) },
-                  { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -12] }) },
+                  { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, 16] }) },
+                  { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -14] }) },
                 ],
               },
             ]}
           />
           <Animated.View
             style={[
-              styles.decCircle2,
+              styles.auroraOrb2,
               {
                 transform: [
-                  { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -14] }) },
-                  { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }) },
+                  { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, -12] }) },
+                  { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, 12] }) },
                 ],
               },
             ]}
           />
+          <View style={styles.auroraOrbSun} />
+          <View style={styles.heroGridRing} pointerEvents="none" />
 
-          {/* Logo, with ripples leaving it. pointerEvents none so the rings
-              never sit between a tap and anything underneath. */}
+          {/* Eyebrow pill */}
+          <Animated.View style={[styles.eyebrowPill, riseStyle(logoIn, 8)]}>
+            <View style={styles.eyebrowDot} />
+            <Text style={styles.eyebrowText}>SMART WATER DELIVERY</Text>
+          </Animated.View>
+
+          {/* Animated droplet crest */}
           <View style={styles.logoStage} pointerEvents="none">
             <Animated.View style={[styles.ripple, rippleStyle(rippleA)]} />
             <Animated.View style={[styles.ripple, rippleStyle(rippleB)]} />
@@ -335,90 +319,94 @@ const LoginScreen = () => {
               ]}
             >
               <View style={styles.logoInner}>
-                <Ionicons name="water" size={44} color={colors.primary} />
+                <Ionicons name="water" size={40} color={colors.primary} />
+                <View style={styles.logoSpark}>
+                  <Ionicons name="sparkles" size={12} color={colors.ink} />
+                </View>
               </View>
             </Animated.View>
           </View>
 
-          <Animated.View style={[styles.titleWrap, riseStyle(titleIn, 14)]}>
-            {(() => {
-              const parts = (brandName || 'Century Sip').trim().split(/\s+/);
-              if (parts.length > 1) {
-                const first = parts.slice(0, -1).join(' ');
-                const last = parts[parts.length - 1];
-                return (
-                  <Text style={styles.brandName}>
-                    {first}<Text style={{ color: colors.sun }}> {last}</Text>
-                  </Text>
-                );
-              }
-              return <Text style={styles.brandName}>{brandName || 'Century Sip'}</Text>;
-            })()}
-            <Text style={styles.tagline}>Pure water. Fast delivery.</Text>
+          <Animated.View style={[styles.titleWrap, riseStyle(titleIn, 12)]}>
+            <Text style={styles.brandName}>
+              {brandFirst}
+              {brandLast ? <Text style={{ color: colors.sun }}> {brandLast}</Text> : null}
+            </Text>
+            <Text style={styles.tagline}>Pure hydration, delivered straight to your door.</Text>
           </Animated.View>
 
-          {/* Feature pills */}
+          {/* Glassmorphic capability pills */}
           <View style={styles.pills}>
-            {FEATURE_PILLS.map((label, index) => (
-              <Animated.View key={label} style={[styles.pill, riseStyle(pillIns[index], 10)]}>
-                <Text style={styles.pillText}>{label}</Text>
+            {FEATURE_PILLS.map((pill, index) => (
+              <Animated.View key={pill.label} style={[styles.pill, riseStyle(pillIns[index], 10)]}>
+                <Ionicons name={pill.icon} size={13} color={colors.sun} />
+                <Text style={styles.pillText}>{pill.label}</Text>
               </Animated.View>
             ))}
           </View>
         </View>
 
-        {/* ── Form card ──────────────────────────────────────────── */}
+        {/* ── Elevated Sign-In Sheet ────────────────────────────────────────── */}
         <Animated.View
           style={[
             styles.card,
             {
               opacity: cardIn,
               transform: [
-                { translateY: cardIn.interpolate({ inputRange: [0, 1], outputRange: [44, 0] }) },
+                { translateY: cardIn.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) },
                 { translateX: shake.interpolate({ inputRange: [-1, 1], outputRange: [-9, 9] }) },
               ],
             },
           ]}
         >
-          <Animated.Text
-            style={[
-              styles.cardTitle,
-              {
-                opacity: greetIn,
-                transform: [
-                  { translateY: greetIn.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
-                  { scale: greetIn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
-                ],
-              },
-            ]}
-          >
-            {t('welcome_back', 'Welcome Back')}
-          </Animated.Text>
+          <View style={styles.sheetHandle} />
 
-          {/* Accent bar — draws itself out from the left under the greeting,
-              then a light passes along it every few seconds. */}
-          <View style={styles.accentTrack}>
-            <Animated.View style={[styles.accentBar, { transform: [{ scaleX: accentIn }] }]}>
-              <Animated.View
+          <View style={styles.cardHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Animated.Text
                 style={[
-                  styles.accentSheen,
+                  styles.cardTitle,
                   {
+                    opacity: greetIn,
                     transform: [
-                      {
-                        translateX: sheen.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [-ACCENT_SHEEN_W, ACCENT_W + ACCENT_SHEEN_W],
-                        }),
-                      },
+                      { translateY: greetIn.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+                      { scale: greetIn.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
                     ],
-                    opacity: sheen.interpolate({
-                      inputRange: [0, 0.15, 0.85, 1],
-                      outputRange: [0, 1, 1, 0],
-                    }),
                   },
                 ]}
-              />
-            </Animated.View>
+              >
+                {t('welcome_back', 'Welcome Back')}
+              </Animated.Text>
+
+              <View style={styles.accentTrack}>
+                <Animated.View style={[styles.accentBar, { transform: [{ scaleX: accentIn }] }]}>
+                  <Animated.View
+                    style={[
+                      styles.accentSheen,
+                      {
+                        transform: [
+                          {
+                            translateX: sheen.interpolate({
+                              inputRange: [0, 1],
+                              outputRange: [-ACCENT_SHEEN_W, ACCENT_W + ACCENT_SHEEN_W],
+                            }),
+                          },
+                        ],
+                        opacity: sheen.interpolate({
+                          inputRange: [0, 0.15, 0.85, 1],
+                          outputRange: [0, 1, 1, 0],
+                        }),
+                      },
+                    ]}
+                  />
+                </Animated.View>
+              </View>
+            </View>
+
+            <View style={styles.secureBadge}>
+              <Ionicons name="shield-checkmark-outline" size={14} color={colors.primary} />
+              <Text style={styles.secureBadgeText}>Secure Portal</Text>
+            </View>
           </View>
 
           <Animated.Text
@@ -436,10 +424,11 @@ const LoginScreen = () => {
           </Animated.Text>
 
           {/* Username */}
+          <Text style={styles.fieldLabel}>Username</Text>
           <Animated.View
             style={[styles.field, fieldStyle(userFocus), !!fieldErrors.username && styles.fieldInvalid]}
           >
-            <View style={styles.fieldIconWrap}>
+            <View style={styles.fieldIconPill}>
               <Ionicons name="person-outline" size={18} color={BRAND_BLUE} />
             </View>
             <TextInput
@@ -460,10 +449,11 @@ const LoginScreen = () => {
           <FieldError message={fieldErrors.username} />
 
           {/* Password */}
+          <Text style={styles.fieldLabel}>Password</Text>
           <Animated.View
             style={[styles.field, fieldStyle(passFocus), !!fieldErrors.password && styles.fieldInvalid]}
           >
-            <View style={styles.fieldIconWrap}>
+            <View style={styles.fieldIconPill}>
               <Ionicons name="lock-closed-outline" size={18} color={BRAND_BLUE} />
             </View>
             <TextInput
@@ -493,8 +483,7 @@ const LoginScreen = () => {
           </Animated.View>
           <FieldError message={fieldErrors.password} />
 
-          {/* Remember me — unticking it wipes anything already saved, so the
-              box doubles as the way to forget a shared device. */}
+          {/* Remember me */}
           <TouchableOpacity
             style={styles.rememberRow}
             onPress={() => {
@@ -502,10 +491,10 @@ const LoginScreen = () => {
               setRemember(next);
               if (!next) clearRememberedCredentials();
             }}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: remember }}
-            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
           >
             <View style={[styles.checkbox, remember && styles.checkboxOn]}>
               {remember && <Ionicons name="checkmark" size={14} color={colors.white} />}
@@ -527,8 +516,7 @@ const LoginScreen = () => {
             </View>
           ) : null}
 
-          {/* Login button — presses in slightly so the tap is acknowledged
-              before the network round trip has anything to show for it. */}
+          {/* Sign in button */}
           <Animated.View style={{ transform: [{ scale: btnScale }] }}>
             <TouchableOpacity
               style={[styles.loginBtn, isLoading && styles.loginBtnDisabled]}
@@ -546,19 +534,25 @@ const LoginScreen = () => {
               disabled={isLoading}
               activeOpacity={0.9}
             >
-              {isLoading
-                ? <ActivityIndicator color={colors.white} />
-                : <Text style={styles.loginBtnText}>{t('login_btn', 'Sign In')}</Text>
-              }
+              <View style={styles.loginBtnHighlight} pointerEvents="none" />
+              {isLoading ? (
+                <ActivityIndicator color={colors.white} />
+              ) : (
+                <View style={styles.loginBtnContent}>
+                  <Text style={styles.loginBtnText}>{t('login_btn', 'Sign In')}</Text>
+                  <View style={styles.loginBtnArrow}>
+                    <Ionicons name="arrow-forward" size={16} color={colors.primary} />
+                  </View>
+                </View>
+              )}
             </TouchableOpacity>
           </Animated.View>
 
           {IS_GOOGLE_SIGNIN_CONFIGURED && (
             <>
-              {/* Divider */}
               <View style={styles.divider}>
                 <View style={styles.dividerLine} />
-                <Text style={styles.dividerOr}>OR</Text>
+                <Text style={styles.dividerOr}>OR CONTINUE WITH</Text>
                 <View style={styles.dividerLine} />
               </View>
 
@@ -572,15 +566,19 @@ const LoginScreen = () => {
             </>
           )}
 
-          {/* Register link */}
+          {/* Register card */}
           <TouchableOpacity
-            style={styles.registerLink}
+            style={styles.registerCard}
             onPress={() => navigation.navigate('Register')}
+            activeOpacity={0.8}
           >
             <Text style={styles.registerText}>
-              {t('no_account_signup', "Don't have an account?")}{' '}
-              <Text style={{ color: BRAND_BLUE, fontWeight: '800' }}>Sign Up</Text>
+              {t('no_account_signup', "Don't have an account?")}
             </Text>
+            <View style={styles.registerBadge}>
+              <Text style={styles.registerBadgeText}>Sign Up</Text>
+              <Ionicons name="arrow-forward" size={13} color={BRAND_BLUE} />
+            </View>
           </TouchableOpacity>
         </Animated.View>
       </ScrollView>
@@ -591,95 +589,168 @@ const LoginScreen = () => {
 export default LoginScreen;
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.primary },
-  scroll: { flexGrow: 1 },
+  root: { flex: 1, backgroundColor: '#0A1F44' },
+  scroll: { flexGrow: 1, backgroundColor: colors.surface },
 
   // ── Hero ──────────────────────────────────────────────────────────────────
   hero: {
-    backgroundColor: colors.primary,
-    minHeight: SCREEN_H * 0.42,
+    backgroundColor: '#0A1F44',
+    minHeight: Math.max(SCREEN_H * 0.39, 310),
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: 56,
-    paddingBottom: 36,
+    paddingHorizontal: 20,
+    paddingBottom: 52,
     overflow: 'hidden',
   },
-  // Decorative background circles
-  decCircle1: {
-    position: 'absolute', width: 280, height: 280, borderRadius: 140,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    top: -60, right: -60,
+  auroraOrb1: {
+    position: 'absolute', width: 320, height: 320, borderRadius: 160,
+    backgroundColor: 'rgba(31, 111, 235, 0.42)',
+    top: -110, right: -90,
   },
-  decCircle2: {
-    position: 'absolute', width: 180, height: 180, borderRadius: 90,
+  auroraOrb2: {
+    position: 'absolute', width: 240, height: 240, borderRadius: 120,
+    backgroundColor: 'rgba(56, 189, 248, 0.20)',
+    bottom: -40, left: -70,
+  },
+  auroraOrbSun: {
+    position: 'absolute', width: 130, height: 130, borderRadius: 65,
+    backgroundColor: 'rgba(255, 210, 63, 0.12)',
+    top: 40, left: -35,
+  },
+  heroGridRing: {
+    position: 'absolute', width: 420, height: 420, borderRadius: 210,
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)',
+    bottom: -210,
+  },
+  eyebrowPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     backgroundColor: 'rgba(255,255,255,0.10)',
-    bottom: 0, left: -40,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.20)',
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginBottom: 16,
   },
-  // Fixed box so the absolutely-positioned ripples have something to centre on.
+  eyebrowDot: {
+    width: 7, height: 7, borderRadius: 3.5, backgroundColor: colors.sun,
+  },
+  eyebrowText: {
+    fontSize: 10.5, fontWeight: '800', color: colors.white, letterSpacing: 1.2,
+  },
   logoStage: {
-    width: 110, height: 110,
+    width: 102, height: 102,
     alignItems: 'center', justifyContent: 'center',
-    marginBottom: 18,
+    marginBottom: 14,
   },
   ripple: {
     position: 'absolute',
-    width: 110, height: 110, borderRadius: 55,
+    width: 102, height: 102, borderRadius: 51,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.7)',
+    borderColor: 'rgba(185, 212, 255, 0.65)',
   },
   logoRing: {
-    width: 110, height: 110, borderRadius: 55,
-    borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)',
+    width: 102, height: 102, borderRadius: 51,
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.34)',
     alignItems: 'center', justifyContent: 'center',
   },
   logoInner: {
-    width: 86, height: 86, borderRadius: 43,
+    width: 78, height: 78, borderRadius: 39,
     backgroundColor: colors.white,
     alignItems: 'center', justifyContent: 'center',
-    shadowColor: colors.ink,
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.28,
     shadowRadius: 16,
     elevation: 14,
   },
+  logoSpark: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: colors.sun,
+    borderWidth: 2,
+    borderColor: '#0A1F44',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   titleWrap: { alignItems: 'center' },
   brandName: {
-    fontSize: 32, fontWeight: '900', color: colors.white,
-    letterSpacing: -0.5, marginBottom: 6,
+    fontSize: 31, fontWeight: '900', color: colors.white,
+    letterSpacing: -0.6, marginBottom: 4,
   },
   tagline: {
-    // Solid white: see-through white on this blue falls under 4.5:1.
-    fontSize: 14, color: colors.white,
-    letterSpacing: 0.4, marginBottom: 24,
+    fontSize: 13.5, color: 'rgba(230, 240, 255, 0.90)',
+    letterSpacing: 0.2, marginBottom: 18, textAlign: 'center',
   },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', paddingHorizontal: 16 },
+  pills: {
+    flexDirection: 'row', flexWrap: 'wrap', gap: 8,
+    justifyContent: 'center',
+  },
   pill: {
-    // A see-through white fill under white 12px text is only about 3.3:1.
-    backgroundColor: colors.primaryDark,
-    borderRadius: 24, paddingHorizontal: 12, paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(255,255,255,0.11)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.20)',
+    borderRadius: radius.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
-  pillText: { fontSize: 12, color: colors.white, fontWeight: '600' },
+  pillText: { fontSize: 11.5, color: colors.white, fontWeight: '700' },
 
   // ── Form card ─────────────────────────────────────────────────────────────
   card: {
     flex: 1,
+    marginTop: -26,
     backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-    padding: 24,
-    paddingBottom: 40,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    paddingHorizontal: 22,
+    paddingTop: 12,
+    paddingBottom: 32,
     ...shadow.float,
   },
-  cardTitle: { fontSize: 24, fontWeight: '800', color: colors.ink, marginBottom: 2 },
-  // alignSelf keeps the track the width of the bar, so the sheen is clipped to
-  // the bar rather than travelling the whole card.
-  accentTrack: { alignSelf: 'flex-start', marginTop: 9, marginBottom: 12 },
+  sheetHandle: {
+    alignSelf: 'center',
+    width: 42,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: colors.line,
+    marginBottom: 18,
+  },
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  cardTitle: { fontSize: 25, fontWeight: '900', color: colors.ink, letterSpacing: -0.4 },
+  secureBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryTint,
+    borderWidth: 1,
+    borderColor: colors.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    marginTop: 4,
+  },
+  secureBadgeText: { fontSize: 11.5, fontWeight: '800', color: colors.primaryDark },
+  accentTrack: { alignSelf: 'flex-start', marginTop: 8, marginBottom: 10 },
   accentBar: {
-    width: ACCENT_W, height: 3, borderRadius: 2,
+    width: ACCENT_W, height: 3.5, borderRadius: 2,
     backgroundColor: BRAND_BLUE,
     overflow: 'hidden',
-    // Without this the bar would grow from its centre outwards; it should be
-    // drawn on, left to right, like an underline.
     transformOrigin: 'left center',
   },
   accentSheen: {
@@ -687,79 +758,146 @@ const styles = StyleSheet.create({
     width: ACCENT_SHEEN_W,
     backgroundColor: 'rgba(255,255,255,0.9)',
   },
-  cardSub: { fontSize: 14, color: colors.muted, marginBottom: 24 },
+  cardSub: { fontSize: 14, color: colors.muted, marginBottom: 20 },
 
   // ── Fields ────────────────────────────────────────────────────────────────
+  fieldLabel: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: colors.textSecondary,
+    marginBottom: 6,
+    marginLeft: 2,
+    letterSpacing: 0.2,
+  },
   field: {
     flexDirection: 'row', alignItems: 'center',
     borderWidth: 1.5, borderColor: colors.line,
-    borderRadius: radius.md, backgroundColor: colors.surfaceTint,
-    marginBottom: 14, paddingHorizontal: 4,
+    borderRadius: 16, backgroundColor: colors.surfaceTint,
+    marginBottom: 14, paddingHorizontal: 8,
   },
-  fieldIconWrap: {
-    width: 42, height: 52, alignItems: 'center', justifyContent: 'center',
+  fieldIconPill: {
+    width: 38, height: 38, borderRadius: 11,
+    backgroundColor: colors.primaryTint,
+    alignItems: 'center', justifyContent: 'center',
+    marginRight: 8,
   },
   fieldInvalid: {
     borderColor: colors.danger,
     backgroundColor: colors.dangerBg,
   },
   fieldInput: {
-    flex: 1, height: 52, fontSize: 16, color: colors.ink,
-    paddingRight: 12,
+    flex: 1, height: 54, fontSize: 15.5, fontWeight: '600', color: colors.ink,
+    paddingRight: 8,
   },
-  // Full height of the field, so the touch target is 44 x 52 rather than the 20px icon.
-  eyeBtn: { paddingHorizontal: 12, height: 52, justifyContent: 'center' },
+  eyeBtn: { paddingHorizontal: 10, height: 54, justifyContent: 'center' },
 
   errorBanner: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    padding: 12, marginBottom: 12, borderRadius: radius.md,
+    padding: 12, marginBottom: 14, borderRadius: radius.md,
     backgroundColor: colors.dangerBg, borderWidth: 1, borderColor: colors.dangerLine,
   },
-  errorText: { flex: 1, color: colors.danger, fontSize: 14, lineHeight: 20 },
+  errorText: { flex: 1, color: colors.danger, fontSize: 13.5, lineHeight: 19, fontWeight: '600' },
 
   // ── Remember me ───────────────────────────────────────────────────────────
   rememberRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
-    marginBottom: 16,
+    marginBottom: 18,
     marginTop: 2,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.lineSoft,
   },
   checkbox: {
-    width: 20, height: 20, borderRadius: 5,
+    width: 21, height: 21, borderRadius: 6,
     borderWidth: 1.5, borderColor: colors.muted,
+    backgroundColor: colors.white,
     alignItems: 'center', justifyContent: 'center',
     marginTop: 1,
   },
   checkboxOn: { backgroundColor: BRAND_BLUE, borderColor: BRAND_BLUE },
   rememberTextWrap: { flex: 1 },
   rememberText: { fontSize: 14, color: colors.ink, fontWeight: '700' },
-  rememberHint: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  rememberHint: { fontSize: 12, color: colors.muted, marginTop: 2, lineHeight: 16 },
 
   // ── Login button ──────────────────────────────────────────────────────────
   loginBtn: {
     backgroundColor: BRAND_BLUE,
-    borderRadius: radius.md, height: 54,
-    alignItems: 'center', justifyContent: 'center', marginTop: 4,
+    borderRadius: 16,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: BRAND_BLUE,
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.34,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  loginBtnHighlight: {
+    position: 'absolute',
+    top: 0,
+    left: 16,
+    right: 16,
+    height: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.35)',
   },
   loginBtnDisabled: { opacity: 0.6 },
-  loginBtnText: { color: colors.white, fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
+  loginBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loginBtnText: { color: colors.white, fontSize: 16.5, fontWeight: '800', letterSpacing: 0.3 },
+  loginBtnArrow: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   // ── Divider ───────────────────────────────────────────────────────────────
   divider: { flexDirection: 'row', alignItems: 'center', marginVertical: 20, gap: 10 },
   dividerLine: { flex: 1, height: 1, backgroundColor: colors.lineSoft },
-  dividerOr: { fontSize: 12, color: colors.muted, fontWeight: '700' },
+  dividerOr: { fontSize: 11, color: colors.muted, fontWeight: '800', letterSpacing: 0.8 },
 
   // ── Google ────────────────────────────────────────────────────────────────
   googleBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 10, borderWidth: 1.5, borderColor: colors.line,
-    borderRadius: radius.md, height: 54, backgroundColor: colors.surface,
+    borderRadius: 16, height: 54, backgroundColor: colors.surface,
+    ...shadow.card,
   },
-  googleG: { fontSize: 16, fontWeight: '900', color: '#EA4335' },
-  googleText: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  googleText: { fontSize: 15.5, fontWeight: '700', color: colors.ink },
 
   // ── Register link ─────────────────────────────────────────────────────────
-  registerLink: { alignItems: 'center', justifyContent: 'center', marginTop: 12, minHeight: 44 },
-  registerText: { fontSize: 14, color: colors.muted },
+  registerCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  registerText: { fontSize: 13.5, color: colors.textSecondary, fontWeight: '600' },
+  registerBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primaryTint,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+  },
+  registerBadgeText: { fontSize: 13, fontWeight: '800', color: BRAND_BLUE },
 });

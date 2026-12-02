@@ -1,5 +1,5 @@
 import { API_URL } from '../constants/config';
-import { getAuthToken } from './authService';
+import { authedFetch } from './authService';
 
 /**
  * The signed-in customer's own address book (`/api/auth/addresses/`).
@@ -129,12 +129,12 @@ async function errorMessage(res: Response, fallback: string): Promise<string> {
 }
 
 async function addressFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const token = await getAuthToken();
-  const res = await fetch(`${API_URL}${path}`, {
+  // authedFetch keeps the address book on the phone, so checkout still offers
+  // the saved addresses with no signal.
+  const res = await authedFetch(`${API_URL}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
       ...(options.headers || {}),
     },
   });

@@ -38,7 +38,10 @@ export async function downloadAndShare(
     const downloaded = await File.downloadFileAsync(
       `${API_URL}${path}`,
       destination,
-      { headers: { Authorization: `Bearer ${token}` } },
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        idempotent: true,
+      },
     );
 
     await Sharing.shareAsync(downloaded.uri, {
@@ -49,10 +52,14 @@ export async function downloadAndShare(
     });
     return true;
   } catch (e: any) {
-    console.error('Share failed:', e);
+    console.error('Document open failed:', e);
+    const raw = String(e?.message || '');
+    const isForbidden = raw.includes('403');
     Alert.alert(
-      'Could not share',
-      e?.message || 'The document could not be downloaded. Please try again.',
+      isForbidden ? 'Permission denied' : 'Could not open document',
+      isForbidden
+        ? 'You do not have permission to print or share this receipt. Ask an admin to enable access.'
+        : raw || 'The document could not be downloaded. Please try again.',
     );
     return false;
   }
@@ -90,9 +97,40 @@ export function sharePaymentReceipt(
 ): Promise<boolean> {
   const name = (receiptNumber || `entry-${entryId}`).replace(/[^a-zA-Z0-9-]/g, '');
   return downloadAndShare(
-    `/ledger/entries/${entryId}/receipt/`,
+    `/ledger/entries/${entryId}/receipt/?action=share`,
     `receipt-${name}.pdf`,
     'Send receipt',
+  );
+}
+
+/** Payment receipt PDF opened for printing. */
+export function printPaymentReceipt(
+  entryId: number,
+  receiptNumber?: string | null,
+): Promise<boolean> {
+  const name = (receiptNumber || `entry-${entryId}`).replace(/[^a-zA-Z0-9-]/g, '');
+  return downloadAndShare(
+    `/ledger/entries/${entryId}/receipt/?action=print`,
+    `receipt-${name}-print.pdf`,
+    'Print receipt',
+  );
+}
+
+/** Order receipt PDF opened via OS print/preview sheet. Enforces backend can_print_receipt. */
+export function printOrderReceipt(orderId: number): Promise<boolean> {
+  return downloadAndShare(
+    `/orders/${orderId}/receipt/?action=print`,
+    `receipt-order-${orderId}-print.pdf`,
+    `Print receipt — Order #${orderId}`,
+  );
+}
+
+/** Order receipt PDF shared with customer via OS share sheet (WhatsApp, etc.). Enforces backend can_share_receipt. */
+export function shareOrderReceipt(orderId: number): Promise<boolean> {
+  return downloadAndShare(
+    `/orders/${orderId}/receipt/?action=share`,
+    `receipt-order-${orderId}.pdf`,
+    `Share receipt — Order #${orderId}`,
   );
 }
 

@@ -6,9 +6,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.decorators import api_view, permission_classes
 from django.contrib.auth.models import User
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_date
-from django.db.models import Q, Sum, Count
+from django.db.models import Q, Sum, Count, Prefetch
 from .models import Order, DeliveryStatus, OrderItem, CustomerVisit, MessageTemplate, DeliverySettings
 from .serializers import (
     OrderSerializer, DeliveryStatusSerializer, DeliveryBoyOrderSerializer,
@@ -16,17 +18,47 @@ from .serializers import (
     CustomerVisitSerializer, RiderVisitInputSerializer, rider_card_maps,
     AdminDeliveryStatusSerializer, MessageTemplateSerializer, DeliverySettingsSerializer,
 )
-from core.timeframes import scope_to_days
+from core.timeframes import local_day_start, scope_to_days
 from accounts.models import UserProfile
-from accounts.permissions import user_can_override_discount
+from accounts.permissions import (
+    user_can_override_discount,
+    user_can_print_receipt,
+    user_can_share_receipt,
+    user_can_view_customer_history,
+)
 from activities.service import log as activity_log
+
+
+def with_order_items(qs):
+    """
+    Load everything the order serializers read, in a fixed handful of queries.
+
+    Each order item nests the full product (its category and image gallery),
+    and the order names its customer and rider. Left to the serializer, every
+    one of those is a separate query per row: 100 customer orders cost over 900
+    queries, and the admin list paid one image query per item.
+    """
+    return qs.select_related(
+        'user', 'user__profile',
+        'assigned_delivery_boy', 'assigned_delivery_boy__user',
+    ).prefetch_related(
+        Prefetch(
+            'items',
+            queryset=OrderItem.objects.select_related(
+                'product', 'product__category',
+            ).prefetch_related('product__images'),
+        ),
+    )
+
 
 class OrderListCreateView(generics.ListCreateAPIView):
     serializer_class = OrderSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return Order.objects.filter(user=self.request.user).order_by('-created_at')
+        return with_order_items(
+            Order.objects.filter(user=self.request.user)
+        ).order_by('-created_at')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -37,7 +69,7 @@ class OrderDetailView(generics.RetrieveAPIView):
     lookup_field = 'id'
 
     def get_queryset(self):
-        return Order.objects.filter(user=self.request.user)
+        return with_order_items(Order.objects.filter(user=self.request.user))
 
 class IsDeliveryBoy(permissions.BasePermission):
     """Grants access only to authenticated users whose profile is user_type='delivery_boy'."""
@@ -58,28 +90,21 @@ class DeliveryBoyOrderListView(generics.ListAPIView):
 
     def get_queryset(self):
         profile = self.request.user.profile
-        today = timezone.localdate()
-        yesterday = today - timedelta(days=1)
+        # Plain datetime bounds, not `__date` lookups: those compile to
+        # CONVERT_TZ, which matches nothing on a MySQL server without its
+        # timezone tables, and the list would come back empty (core/timeframes).
+        since = local_day_start(timezone.localdate() - timedelta(days=1))
 
-        return Order.objects.filter(
+        return with_order_items(Order.objects.filter(
             assigned_delivery_boy=profile,
             show_to_rider=True,
         ).exclude(
             status='Cancelled'
         ).filter(
-            Q(created_at__date__gte=yesterday) |
-            Q(delivery_assigned_at__date__gte=yesterday) |
-            Q(delivery_completed_at__date__gte=yesterday)
-        ).select_related(
-            # assigned_delivery_boy is a UserProfile FK and its .user is read
-            # when serializing; without both, each order re-queries them.
-            'user', 'user__profile',
-            'assigned_delivery_boy', 'assigned_delivery_boy__user',
-        ).prefetch_related(
-            # The product serializer nests its gallery, so stopping the
-            # prefetch at the product costs one images query per order.
-            'items__product__images'
-        ).order_by('-is_pinned', '-created_at')
+            Q(created_at__gte=since) |
+            Q(delivery_assigned_at__gte=since) |
+            Q(delivery_completed_at__gte=since)
+        )).order_by('-is_pinned', '-created_at')
 
     def list(self, request, *args, **kwargs):
         # The customer-card lookups are batched for the whole page here —
@@ -114,10 +139,10 @@ class DeliveryBoyOrderDetailView(generics.RetrieveUpdateAPIView):
     lookup_field = 'id'
 
     def get_queryset(self):
-        return Order.objects.filter(
+        return with_order_items(Order.objects.filter(
             assigned_delivery_boy=self.request.user.profile,
             show_to_rider=True,
-        ).select_related('user', 'user__profile').prefetch_related('items__product')
+        ))
     
     def update(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -215,13 +240,14 @@ class DeliveryBoyOrderDetailView(generics.RetrieveUpdateAPIView):
 @permission_classes([IsDeliveryBoy])
 def delivery_boy_stats(request):
     profile = request.user.profile
-    total_orders = Order.objects.filter(assigned_delivery_boy=profile).count()
-    delivered_orders = Order.objects.filter(
-        assigned_delivery_boy=profile, status='Delivered'
-    ).count()
-    pending_orders = Order.objects.filter(
-        assigned_delivery_boy=profile, status__in=['Processing', 'Shipped']
-    ).count()
+    counts = Order.objects.filter(assigned_delivery_boy=profile).aggregate(
+        total=Count('id'),
+        delivered=Count('id', filter=Q(status='Delivered')),
+        pending=Count('id', filter=Q(status__in=['Processing', 'Shipped'])),
+    )
+    total_orders = counts['total']
+    delivered_orders = counts['delivered']
+    pending_orders = counts['pending']
     return Response({
         'total_orders': total_orders,
         'delivered_orders': delivered_orders,
@@ -311,6 +337,282 @@ def delivery_status_list(request):
 
 # ─── Staff / admin views ───────────────────────────────────────────────────────
 
+
+class RiderCustomerHistoryView(APIView):
+    """
+    GET /api/orders/delivery/customers/<user_id>/history/
+
+    Returns a customer's remaining previous balance, bottle balance, recent
+    orders (with item & payment details), and recent payments for an authorized
+    rider (or staff/admin). Strictly enforces BOTH
+    DeliverySettings.rider_can_view_customer_history AND
+    UserProfile.can_view_customer_history, plus rider assignment scope.
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, user_id):
+        from ledger.models import LedgerEntry, PaymentClaim
+
+        ds = DeliverySettings.load()
+        if not user_can_view_customer_history(request.user, delivery_settings=ds):
+            return Response(
+                {'detail': 'You do not have permission to view customer history and remaining balance.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        profile = getattr(request.user, 'profile', None)
+        user_type = getattr(profile, 'user_type', None)
+        is_office = bool(
+            request.user.is_superuser
+            or (request.user.is_staff and user_type != 'delivery_boy')
+            or user_type in ('admin', 'staff')
+        )
+
+        if not is_office:
+            if user_type != 'delivery_boy' or not profile:
+                return Response(
+                    {'detail': 'Customer history access is restricted to authorized staff and riders.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            has_assignment = Order.objects.filter(
+                user_id=user_id,
+                assigned_delivery_boy=profile,
+                show_to_rider=True,
+            ).exists()
+            if not has_assignment:
+                return Response(
+                    {'detail': 'You can only view history for customers assigned to you.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        customer = get_object_or_404(User.objects.select_related('profile'), pk=user_id)
+        cust_profile = getattr(customer, 'profile', None)
+
+        online_waiting = (
+            PaymentClaim.objects.filter(
+                customer_id=customer.id, status=PaymentClaim.WAITING,
+            ).aggregate(total=Sum('amount'))['total']
+            or Decimal('0.00')
+        )
+        raw_balance = Decimal(getattr(cust_profile, 'account_balance', 0) or 0)
+        owed = (Decimal('0.00') - raw_balance - Decimal(online_waiting)).quantize(Decimal('0.01'))
+        bottles_agg = LedgerEntry.objects.filter(customer_id=customer.id).aggregate(
+            out=Sum('bottles_out'), inn=Sum('bottles_in'),
+        )
+        bottles_held = int((bottles_agg['out'] or 0) - (bottles_agg['inn'] or 0))
+
+        base_orders = Order.objects.filter(user_id=customer.id, is_hidden=False)
+        total_orders = base_orders.count()
+        delivered_orders = base_orders.filter(status='Delivered').count()
+        recent_orders_qs = base_orders.prefetch_related('items__product').order_by('-created_at')[:15]
+        recent_orders = [
+            {
+                'id': o.id,
+                'created_at': o.created_at.isoformat(),
+                'status': o.status,
+                'delivery_status': o.delivery_status,
+                'total_price': str(Decimal(o.total_price or 0).quantize(Decimal('0.01'))),
+                'gross_amount': str(Decimal(o.gross_amount or 0).quantize(Decimal('0.01'))),
+                'discount_amount': str(Decimal(o.discount_amount or 0).quantize(Decimal('0.01'))),
+                'payment_method': o.payment_method,
+                'is_paid': o.is_paid,
+                'cash_received': o.cash_received,
+                'cash_amount': str(Decimal(o.cash_amount or 0).quantize(Decimal('0.01'))),
+                'number_of_bottles': o.number_of_bottles,
+                'shipping_address': o.shipping_address,
+                'items': [
+                    {
+                        'id': it.id,
+                        'product_name': it.product.name if it.product_id and it.product else 'Item',
+                        'quantity': it.quantity,
+                        'price': str(Decimal(it.price or 0).quantize(Decimal('0.01'))),
+                    }
+                    for it in o.items.all()
+                ],
+            }
+            for o in recent_orders_qs
+        ]
+
+        recent_payments_qs = (
+            LedgerEntry.objects.filter(
+                customer_id=customer.id,
+                reverses__isnull=True,
+                reversal__isnull=True,
+                entry_type__in=LedgerEntry.PAYMENT_TYPES,
+            )
+            .order_by('-entry_date', '-id')[:10]
+        )
+        recent_payments = [
+            {
+                'id': e.id,
+                'entry_date': e.entry_date.isoformat(),
+                'entry_type': e.entry_type,
+                'entry_type_display': e.get_entry_type_display(),
+                'amount': str(Decimal(e.amount or 0).quantize(Decimal('0.01'))),
+                'description': e.description,
+                'receipt_number': e.receipt_number,
+            }
+            for e in recent_payments_qs
+        ]
+
+        can_phone = is_office or ds.rider_can_call or ds.rider_can_whatsapp
+        return Response({
+            'customer': {
+                'id': customer.id,
+                'customer_code': cust_profile.customer_code if cust_profile else None,
+                'name': customer.get_full_name() or customer.username,
+                'phone_number': (cust_profile.phone_number if cust_profile and can_phone else None),
+                'remaining_previous_balance': str(owed),
+                'online_waiting': str(Decimal(online_waiting).quantize(Decimal('0.01'))),
+                'bottles_held': bottles_held,
+                'total_orders': total_orders,
+                'delivered_orders': delivered_orders,
+            },
+            'recent_orders': recent_orders,
+            'recent_payments': recent_payments,
+        })
+
+
+class CanAccessStaffReceipts(permissions.BasePermission):
+    """Grants access to admins or non-rider staff explicitly permitted to print/share receipts."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not (user and user.is_authenticated):
+            return False
+        if not (user_can_print_receipt(user) or user_can_share_receipt(user)):
+            return False
+        if user.is_superuser or user.is_staff:
+            return True
+        profile = getattr(user, 'profile', None)
+        return getattr(profile, 'user_type', None) in ('staff', 'admin')
+
+
+def _filter_order_queryset(qs, p):
+    if p.get('show_hidden') != 'true':
+        qs = qs.filter(is_hidden=False)
+    if p.get('status'):
+        qs = qs.filter(status=p['status'])
+    if p.get('search'):
+        q = p['search'].strip()
+        if q.isdigit():
+            qs = qs.filter(
+                Q(id=int(q)) |
+                Q(user__username__icontains=q) |
+                Q(guest_name__icontains=q) |
+                Q(guest_phone__icontains=q) |
+                Q(shipping_address__icontains=q)
+            )
+        else:
+            qs = qs.filter(
+                Q(user__username__icontains=q) |
+                Q(user__first_name__icontains=q) |
+                Q(user__last_name__icontains=q) |
+                Q(user__email__icontains=q) |
+                Q(guest_name__icontains=q) |
+                Q(guest_phone__icontains=q) |
+                Q(shipping_address__icontains=q)
+            )
+    qs = scope_to_days(
+        qs, 'created_at',
+        parse_date(p['date_from']) if p.get('date_from') else None,
+        parse_date(p['date_to']) if p.get('date_to') else None,
+    )
+    if p.get('is_paid') in ('true', 'false'):
+        qs = qs.filter(is_paid=(p['is_paid'] == 'true'))
+    return qs
+
+
+class StaffOrderListView(generics.ListAPIView):
+    """Read-only order list for staff members holding dynamic receipt permissions."""
+    permission_classes = [CanAccessStaffReceipts]
+    serializer_class = AdminOrderSerializer
+
+    def get_queryset(self):
+        qs = with_order_items(Order.objects.all()).order_by('-is_pinned', '-created_at')
+        return _filter_order_queryset(qs, self.request.query_params)
+
+
+class OrderReceiptPDFView(APIView):
+    """
+    GET /api/orders/<id>/receipt/?action=print|share
+
+    Generates an itemized PDF receipt for an order. Access is dynamically
+    governed per staff/rider account by UserProfile.can_print_receipt and
+    UserProfile.can_share_receipt. Riders may only pull receipts for orders
+    assigned to them (and visible to them).
+    """
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, id):
+        from ledger.pdf import render_order_receipt
+
+        action = (request.query_params.get('action') or '').strip().lower()
+        if action == 'print' and not user_can_print_receipt(request.user):
+            return Response(
+                {'detail': 'You do not have permission to print receipts.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if action == 'share' and not user_can_share_receipt(request.user):
+            return Response(
+                {'detail': 'You do not have permission to share receipts.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        if not action and not (
+            user_can_print_receipt(request.user) or user_can_share_receipt(request.user)
+        ):
+            return Response(
+                {'detail': 'You do not have permission to access receipts.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        order = get_object_or_404(
+            Order.objects.select_related(
+                'user', 'user__profile', 'assigned_delivery_boy', 'assigned_delivery_boy__user'
+            ).prefetch_related('items__product'),
+            pk=id,
+        )
+
+        profile = getattr(request.user, 'profile', None)
+        user_type = getattr(profile, 'user_type', None)
+
+        if request.user.is_superuser or request.user.is_staff or user_type in ('admin', 'staff'):
+            pass
+        elif user_type == 'delivery_boy' and profile:
+            if order.assigned_delivery_boy_id != profile.id or not order.show_to_rider:
+                return Response(
+                    {'detail': 'You can only access receipts for orders assigned to you.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        else:
+            return Response(
+                {'detail': 'Receipt access is restricted to authorized staff and riders.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        include_balance = user_can_view_customer_history(request.user)
+        pdf = render_order_receipt(order, issued_by=request.user, include_balance=include_balance)
+        disposition = 'inline' if action == 'print' else 'attachment'
+        response = HttpResponse(pdf, content_type='application/pdf')
+        response['Content-Disposition'] = f'{disposition}; filename="receipt-order-{order.id}.pdf"'
+        response['Access-Control-Expose-Headers'] = 'Content-Disposition'
+
+        try:
+            activity_log(
+                request.user,
+                'rider' if user_type == 'delivery_boy' else 'order',
+                'Order Receipt Shared' if action == 'share' else 'Order Receipt Printed',
+                target_type='order',
+                target_id=order.id,
+                target_label=f'Order #{order.id}',
+                details={'action': action or 'download'},
+            )
+        except Exception:
+            pass
+
+        return response
+
+
 class IsStaff(permissions.BasePermission):
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and request.user.is_staff)
@@ -362,33 +664,8 @@ class AdminOrderListView(generics.ListCreateAPIView):
         return AdminOrderSerializer
 
     def get_queryset(self):
-        qs = Order.objects.select_related(
-            'user', 'user__profile', 'assigned_delivery_boy', 'assigned_delivery_boy__user'
-        ).prefetch_related('items__product').order_by('-is_pinned', '-created_at')
-
-        p = self.request.query_params
-        # Default: hide is_hidden orders; pass ?show_hidden=true to include them
-        if p.get('show_hidden') != 'true':
-            qs = qs.filter(is_hidden=False)
-        if p.get('status'):
-            qs = qs.filter(status=p['status'])
-        if p.get('search'):
-            q = p['search']
-            qs = qs.filter(
-                Q(user__username__icontains=q) |
-                Q(user__email__icontains=q) |
-                Q(guest_name__icontains=q) |
-                Q(guest_phone__icontains=q) |
-                Q(shipping_address__icontains=q)
-            )
-        qs = scope_to_days(
-            qs, 'created_at',
-            parse_date(p['date_from']) if p.get('date_from') else None,
-            parse_date(p['date_to']) if p.get('date_to') else None,
-        )
-        if p.get('is_paid') in ('true', 'false'):
-            qs = qs.filter(is_paid=(p['is_paid'] == 'true'))
-        return qs
+        qs = with_order_items(Order.objects.all()).order_by('-is_pinned', '-created_at')
+        return _filter_order_queryset(qs, self.request.query_params)
 
     def create(self, request, *args, **kwargs):
         # The auto-applied discount is untouchable without the dedicated
@@ -648,19 +925,34 @@ class AdminOrderSummaryView(APIView):
         today = timezone.localdate()
         today_qs = scope_to_days(visible, 'created_at', today, today)
 
-        return Response({
-            'total': qs.count(),
-            'pending': qs.filter(status='Pending').count(),
-            'processing': qs.filter(status='Processing').count(),
-            'shipped': qs.filter(status='Shipped').count(),
-            'delivered': qs.filter(status='Delivered').count(),
-            'cancelled': qs.filter(status='Cancelled').count(),
-            'paid_count': qs.filter(is_paid=True).count(),
-            'unpaid_count': qs.filter(is_paid=False).count(),
+        # Two queries, not eleven: every figure is a filtered count or sum over
+        # the same rows, and each separate query cost a database round trip.
+        figures = qs.aggregate(
+            total=Count('id'),
+            pending=Count('id', filter=Q(status='Pending')),
+            processing=Count('id', filter=Q(status='Processing')),
+            shipped=Count('id', filter=Q(status='Shipped')),
+            delivered=Count('id', filter=Q(status='Delivered')),
+            cancelled=Count('id', filter=Q(status='Cancelled')),
+            paid_count=Count('id', filter=Q(is_paid=True)),
+            unpaid_count=Count('id', filter=Q(is_paid=False)),
             # Revenue over the selected window; equals all-time when unscoped.
-            'revenue': float(qs.aggregate(rev=Sum('total_price'))['rev'] or 0),
-            'today_orders': today_qs.count(),
-            'today_revenue': float(today_qs.aggregate(rev=Sum('total_price'))['rev'] or 0),
+            revenue=Sum('total_price'),
+        )
+        today_figures = today_qs.aggregate(orders=Count('id'), revenue=Sum('total_price'))
+
+        return Response({
+            'total': figures['total'],
+            'pending': figures['pending'],
+            'processing': figures['processing'],
+            'shipped': figures['shipped'],
+            'delivered': figures['delivered'],
+            'cancelled': figures['cancelled'],
+            'paid_count': figures['paid_count'],
+            'unpaid_count': figures['unpaid_count'],
+            'revenue': float(figures['revenue'] or 0),
+            'today_orders': today_figures['orders'],
+            'today_revenue': float(today_figures['revenue'] or 0),
         })
 
 

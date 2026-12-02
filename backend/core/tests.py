@@ -14,7 +14,7 @@ class SendPushNotificationTests(SimpleTestCase):
 
     def test_post_carries_a_timeout(self):
         """Without a timeout a stalled Expo endpoint hangs the order save."""
-        with patch('core.notifications.requests.post') as post:
+        with patch('requests.post') as post:
             post.return_value.json.return_value = {'data': {'status': 'ok'}}
             send_push_notification('ExponentPushToken[x]', 'Title', 'Body')
         self.assertEqual(post.call_args.kwargs.get('timeout'), 10)
@@ -23,7 +23,7 @@ class SendPushNotificationTests(SimpleTestCase):
         """A RequestException must come back as None, never propagate into
         the order save that triggered the notification."""
         with patch(
-            'core.notifications.requests.post',
+            'requests.post',
             side_effect=requests.exceptions.ConnectionError('unreachable'),
         ):
             self.assertIsNone(
@@ -32,7 +32,7 @@ class SendPushNotificationTests(SimpleTestCase):
 
     def test_timeout_error_is_swallowed(self):
         with patch(
-            'core.notifications.requests.post',
+            'requests.post',
             side_effect=requests.exceptions.Timeout('too slow'),
         ):
             self.assertIsNone(
@@ -40,6 +40,6 @@ class SendPushNotificationTests(SimpleTestCase):
             )
 
     def test_empty_token_sends_nothing(self):
-        with patch('core.notifications.requests.post') as post:
+        with patch('requests.post') as post:
             self.assertIsNone(send_push_notification('', 'Title', 'Body'))
         post.assert_not_called()

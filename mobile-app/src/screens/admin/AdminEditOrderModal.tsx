@@ -136,9 +136,20 @@ export const AdminEditOrderModal: React.FC<Props> = ({
 
     setSaving(true);
     try {
-      const updated = await adminService.updateOrder(order.id, payload);
-      Alert.alert('Success', `Order #${order.id} updated successfully.`);
-      onSaved(updated);
+      const result = await adminService.updateOrder(order.id, payload);
+      if (result.queued) {
+        // The new items are priced by the server, so until it has them the
+        // order keeps showing its old items and total.
+        const { items: _items, ...shown } = payload;
+        Alert.alert(
+          'Saved on this phone',
+          `There is no internet right now. The changes to order #${order.id} will be sent automatically when the signal is back.`,
+        );
+        onSaved({ ...order, ...shown });
+      } else {
+        Alert.alert('Success', `Order #${order.id} updated successfully.`);
+        onSaved(result.data);
+      }
       onClose();
     } catch (e: any) {
       Alert.alert('Error', e?.message ? friendlyError(e.message) : 'Failed to update order.');

@@ -24,6 +24,7 @@ const INITIAL: FormState = {
   username: "", email: "", password: "", confirm: "",
   first_name: "", last_name: "", phone_number: "", address: "",
   is_rider: false, vehicle_type: "", vehicle_number: "",
+  can_print_receipt: false, can_share_receipt: false, can_view_customer_history: true,
   employee_id: "", cnic_number: "", date_of_birth: "", date_of_joining: "",
   working_status: "Active", emergency_contact: "", department: "",
   designation: "", salary: "", remarks: "",
@@ -59,6 +60,9 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
         is_rider: form.is_rider,
         vehicle_type: form.is_rider ? form.vehicle_type || undefined : undefined,
         vehicle_number: form.is_rider ? form.vehicle_number || undefined : undefined,
+        can_print_receipt: Boolean(form.can_print_receipt),
+        can_share_receipt: Boolean(form.can_share_receipt),
+        can_view_customer_history: form.can_view_customer_history ?? true,
         employee_id: form.employee_id || undefined,
         cnic_number: form.cnic_number || undefined,
         date_of_birth: form.date_of_birth || undefined,
@@ -147,6 +151,46 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
               <Input label="Vehicle number" placeholder="ABC-1234" value={form.vehicle_number} onChange={(e) => set("vehicle_number", e.target.value)} icon={<Hash size={15} />} />
             </div>
           )}
+
+          {/* Dynamic receipt permissions */}
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <label className="flex items-center gap-3 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+              <input
+                type="checkbox"
+                checked={Boolean(form.can_print_receipt)}
+                onChange={(e) => set("can_print_receipt", e.target.checked)}
+                className="h-4 w-4 accent-wave"
+              />
+              <div>
+                <p className="text-sm font-medium text-mist">Print Receipt</p>
+                <p className="text-xs text-mist/50">Can print order &amp; payment receipts</p>
+              </div>
+            </label>
+            <label className="flex items-center gap-3 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-3">
+              <input
+                type="checkbox"
+                checked={Boolean(form.can_share_receipt)}
+                onChange={(e) => set("can_share_receipt", e.target.checked)}
+                className="h-4 w-4 accent-wave"
+              />
+              <div>
+                <p className="text-sm font-medium text-mist">Share Receipt</p>
+                <p className="text-xs text-mist/50">Can share receipts with customers</p>
+              </div>
+            </label>
+            <label className="flex items-center gap-3 cursor-pointer rounded-xl border border-white/10 bg-white/5 px-4 py-3 sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={form.can_view_customer_history ?? true}
+                onChange={(e) => set("can_view_customer_history", e.target.checked)}
+                className="h-4 w-4 accent-wave"
+              />
+              <div>
+                <p className="text-sm font-medium text-mist">Customer History &amp; Previous Balance</p>
+                <p className="text-xs text-mist/50">Allow viewing &amp; sharing customer remaining balance and recent order details</p>
+              </div>
+            </label>
+          </div>
         </Section>
 
         {/* Personal */}

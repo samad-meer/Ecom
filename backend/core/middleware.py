@@ -15,7 +15,13 @@ QUIET_PATHS = ('/api/auth/rider/location/',)
 
 
 def _should_log(path):
-    return path.startswith('/api/') and not path.startswith(QUIET_PATHS)
+    # Checked first so that, with API_LOG_LEVEL=WARNING in .env, a request
+    # costs nothing here: no body parsing, no formatting, no log write.
+    return (
+        logger.isEnabledFor(logging.INFO)
+        and path.startswith('/api/')
+        and not path.startswith(QUIET_PATHS)
+    )
 
 
 def _mask_sensitive(value):

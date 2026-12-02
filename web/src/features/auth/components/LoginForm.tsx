@@ -3,8 +3,9 @@
 import { ApiError } from "@/lib/api/client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { User, Lock, LogIn, Eye, EyeOff } from "lucide-react";
+import { User, Lock, LogIn, Eye, EyeOff, AlertCircle, ArrowRight } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { Button, Input } from "@/components/ui";
 import type { UserProfile } from "@/lib/types";
@@ -108,13 +109,14 @@ export function LoginForm() {
         </div>
 
         {error && (
-          <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">
-            {error}
-          </p>
+          <div className="flex items-start gap-2.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-200">
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-rose-300" />
+            <span>{error}</span>
+          </div>
         )}
 
-        <Button type="submit" loading={loading} fullWidth>
-          <LogIn size={18} /> Sign in
+        <Button type="submit" loading={loading} fullWidth className="h-11 text-sm font-semibold shadow-glow">
+          <LogIn size={17} /> Sign in
         </Button>
       </form>
 
@@ -126,6 +128,16 @@ export function LoginForm() {
         onAuthenticated={goAfterLogin}
         onError={(msg) => setError(msg || null)}
       />
+
+      <div className="mt-6 flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm">
+        <span className="text-mist/60">New to Century Sip?</span>
+        <Link
+          href="/register"
+          className="inline-flex items-center gap-1 font-semibold text-wave hover:text-sky-300 transition"
+        >
+          Create account <ArrowRight size={14} />
+        </Link>
+      </div>
     </AuthShell>
   );
 }

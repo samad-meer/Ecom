@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { authApi, tokenStore } from "@/lib/api";
+import { clearSavedPages } from "@/lib/savedPages";
 import type { RegisterPayload, UserProfile } from "@/lib/types";
 
 interface AuthContextValue {
@@ -50,9 +51,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
   }, [refreshProfile]);
 
+  // Keep dynamic permissions (such as can_print_receipt / can_share_receipt)
+  // synchronized without forcing a log out when an admin toggles them.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let lastChecked = 0;
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - lastChecked < 5000 || !tokenStore.access) return;
+      lastChecked = now;
+      void refreshProfile();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [refreshProfile]);
+
   const login = useCallback(
     async (username: string, password: string): Promise<UserProfile | null> => {
       const tokens = await authApi.login(username, password);
+      // A fresh sign-in starts clean: pages saved under whoever used this
+      // browser before must not flash up for this account.
+      clearSavedPages();
       tokenStore.set(tokens.access, tokens.refresh);
       return refreshProfile();
     },
@@ -62,6 +81,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithGoogle = useCallback(
     async (googleAccessToken: string): Promise<UserProfile | null> => {
       const tokens = await authApi.google(googleAccessToken);
+      // A fresh sign-in starts clean: pages saved under whoever used this
+      // browser before must not flash up for this account.
+      clearSavedPages();
       tokenStore.set(tokens.access, tokens.refresh);
       return refreshProfile();
     },

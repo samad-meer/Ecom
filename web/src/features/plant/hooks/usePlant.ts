@@ -8,11 +8,11 @@ const filterKey = (f: PlantFilters) =>
   `${f.date ?? ""}|${f.start ?? ""}|${f.end ?? ""}|${f.payment_status ?? ""}|${f.customer_type ?? ""}|${f.bottle_type ?? ""}`;
 
 export function usePlantRecords(filters: PlantFilters) {
-  return useAsync(() => plantApi.records(filters), [filterKey(filters)]);
+  return useAsync(() => plantApi.records(filters), [filterKey(filters)], { cacheKey: "plant-records" });
 }
 
 export function usePlantSummary(filters: PlantFilters) {
-  return useAsync(() => plantApi.summary(filters), [filterKey(filters)]);
+  return useAsync(() => plantApi.summary(filters), [filterKey(filters)], { cacheKey: "plant-summary" });
 }
 
 export function usePlantAnalytics(filters: PlantFilters) {

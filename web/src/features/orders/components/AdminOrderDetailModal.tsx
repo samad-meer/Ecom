@@ -23,9 +23,13 @@ import {
   Eye,
   EyeOff,
   Pin,
+  Printer,
+  Share2,
 } from "lucide-react";
 import { canWhatsApp, openWhatsApp, orderDispatchMessage } from "@/lib/whatsapp";
 import { canCall, telHref } from "@/lib/phone";
+import { printOrderReceipt } from "@/lib/receipts";
+import { useAuth } from "@/context/AuthContext";
 import type { AdminOrder, DeliveryStatusOption, MessageTemplate } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
 import { cn } from "@/lib/cn";
@@ -291,13 +295,48 @@ function RecordPayment({
 // ─── Main modal ───────────────────────────────────────────────────────────────
 
 export function AdminOrderDetailModal({ order, onClose, onUpdated }: AdminOrderDetailModalProps) {
+  const { user } = useAuth();
   const notify = useToast();
   const deliveryStatuses = useAsync(() => ordersApi.deliveryStatuses(), []);
   const templates = useAsync(() => messageTemplatesApi.list(), []);
   const [isEditing, setIsEditing] = useState(false);
   const [showTemplateMenu, setShowTemplateMenu] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [sharingReceipt, setSharingReceipt] = useState(false);
 
   if (!order) return null;
+
+  const canPrintReceipt =
+    order.receipt_permissions?.can_print_receipt ?? Boolean(user?.can_print_receipt);
+  const canShareReceipt =
+    order.receipt_permissions?.can_share_receipt ?? Boolean(user?.can_share_receipt);
+
+  const handlePrintReceipt = async () => {
+    setPrinting(true);
+    try {
+      await printOrderReceipt(order);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Could not print receipt.", "error");
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  const handleShareReceipt = async () => {
+    setSharingReceipt(true);
+    try {
+      const outcome = await ordersApi.shareReceiptPdf(order.id, order.customer_name);
+      if (outcome === "downloaded") {
+        notify("Receipt PDF downloaded — attach it to share with the customer.");
+      } else if (outcome === "shared") {
+        notify("Receipt shared with customer.");
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Could not share receipt.", "error");
+    } finally {
+      setSharingReceipt(false);
+    }
+  };
 
   const sendWhatsApp = (chosenTemplate?: MessageTemplate) => {
     if (!order) return;
@@ -342,7 +381,31 @@ export function AdminOrderDetailModal({ order, onClose, onUpdated }: AdminOrderD
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {canPrintReceipt && (
+                <Button
+                  variant="ghost"
+                  loading={printing}
+                  onClick={handlePrintReceipt}
+                  className="flex items-center gap-1.5 py-1 px-3 text-xs text-emerald-300 hover:text-white"
+                  title="Print Order Receipt"
+                >
+                  <Printer size={13} />
+                  Print Receipt
+                </Button>
+              )}
+              {canShareReceipt && (
+                <Button
+                  variant="ghost"
+                  loading={sharingReceipt}
+                  onClick={handleShareReceipt}
+                  className="flex items-center gap-1.5 py-1 px-3 text-xs text-sky-300 hover:text-white"
+                  title="Share Order Receipt PDF"
+                >
+                  <Share2 size={13} />
+                  Share Receipt
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 onClick={() => setIsEditing(true)}

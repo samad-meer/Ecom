@@ -487,7 +487,27 @@ class ClaimNotFoundView(APIView):
 @api_view(['GET'])
 @permission_classes([CanViewLedger])
 def receipt_pdf(request, pk):
+    from accounts.permissions import user_can_print_receipt, user_can_share_receipt
     from .pdf import render_receipt
+
+    action = (request.query_params.get('action') or '').strip().lower()
+    if action == 'print' and not user_can_print_receipt(request.user):
+        return Response(
+            {'detail': 'You do not have permission to print receipts.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if action == 'share' and not user_can_share_receipt(request.user):
+        return Response(
+            {'detail': 'You do not have permission to share receipts.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+    if not action and not (
+        user_can_print_receipt(request.user) or user_can_share_receipt(request.user)
+    ):
+        return Response(
+            {'detail': 'You do not have permission to access receipts.'},
+            status=status.HTTP_403_FORBIDDEN,
+        )
 
     entry = get_object_or_404(LedgerEntry, pk=pk)
     if entry.entry_type not in LedgerEntry.PAYMENT_TYPES:
@@ -498,9 +518,11 @@ def receipt_pdf(request, pk):
 
     pdf = render_receipt(entry)
     name = entry.receipt_number or f'entry-{entry.pk}'
-    return _attach_pdf(
-        HttpResponse(pdf, content_type='application/pdf'), f'receipt-{name}.pdf',
-    )
+    response = HttpResponse(pdf, content_type='application/pdf')
+    disposition = 'inline' if action == 'print' else 'attachment'
+    response['Content-Disposition'] = f'{disposition}; filename="receipt-{name}.pdf"'
+    response['Access-Control-Expose-Headers'] = 'Content-Disposition'
+    return response
 
 
 @api_view(['GET'])
