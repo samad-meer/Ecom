@@ -9,6 +9,9 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.views import TokenObtainPairView
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
@@ -222,11 +225,53 @@ class SignInRateThrottle(AnonRateThrottle):
     scope = 'sign_in'
 
 
+class LoginView(TokenObtainPairView):
+    """Username and password sign-in, recorded in the activity log.
+
+    Same answers as simplejwt's view. A failed attempt is logged with the name
+    that was typed, so a customer who "cannot get in" shows up for the admin.
+    """
+    throttle_classes = [SignInRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as e:
+            raise InvalidToken(e.args[0])
+        except AuthenticationFailed:
+            typed = str(request.data.get('username') or '').strip()[:150]
+            activity_log(
+                None, 'user', 'Login Failed',
+                target_type='user', target_label=typed,
+                details={'reason': 'Wrong username or password, or account disabled'},
+                actor_name=typed,
+            )
+            raise
+        user = serializer.user
+        activity_log(
+            user, 'user', 'Logged In',
+            target_type='user', target_id=user.id,
+            target_label=user.get_full_name() or user.username,
+            details={'method': 'password'},
+        )
+        return Response(serializer.validated_data, status=status.HTTP_200_OK)
+
+
 class RegisterView(generics.CreateAPIView):
     queryset = User.objects.all()
     permission_classes = (AllowAny,)
     serializer_class = RegisterSerializer
     throttle_classes = [SignInRateThrottle]
+
+    def perform_create(self, serializer):
+        user = serializer.save()
+        activity_log(
+            user, 'user', 'Signed Up',
+            target_type='user', target_id=user.id,
+            target_label=user.get_full_name() or user.username,
+            details={'method': 'password'},
+        )
 
 
 class UserProfileView(generics.RetrieveUpdateAPIView):
@@ -243,6 +288,17 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
     def update(self, request, *args, **kwargs):
         kwargs['partial'] = True
         super().update(request, *args, **kwargs)
+        changed = sorted(k for k in request.data.keys() if 'password' not in k.lower())
+        if changed:
+            user = request.user
+            activity_log(
+                user,
+                'customer' if getattr(getattr(user, 'profile', None), 'user_type', '') == 'customer' else 'user',
+                'Profile Updated',
+                target_type='user', target_id=user.id,
+                target_label=user.get_full_name() or user.username,
+                details={'fields': ', '.join(changed)[:200]},
+            )
         return Response(UserSerializer(request.user, context={'request': request}).data)
 
 
@@ -740,8 +796,26 @@ class CustomerAddressViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         return CustomerAddress.objects.filter(user=self.request.user)
 
+    def _log(self, action_name, address):
+        activity_log(
+            self.request.user, 'customer', action_name,
+            target_type='address', target_id=address.pk,
+            target_label=str(address)[:250],
+        )
+
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        self._log('Address Added', serializer.save(user=self.request.user))
+
+    def perform_update(self, serializer):
+        self._log('Address Updated', serializer.save())
+
+    def perform_destroy(self, instance):
+        label, pk = str(instance)[:250], instance.pk
+        instance.delete()
+        activity_log(
+            self.request.user, 'customer', 'Address Removed',
+            target_type='address', target_id=pk, target_label=label,
+        )
 
     @action(detail=True, methods=['post'])
     def set_default(self, request, pk=None):
@@ -1054,6 +1128,7 @@ class GoogleAuthView(APIView):
             )
 
         # Find existing user or create a new customer
+        created = False
         try:
             user = User.objects.get(email=email)
             if not user.is_active:
@@ -1069,6 +1144,7 @@ class GoogleAuthView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
         except User.DoesNotExist:
+            created = True
             base = re.sub(r'[^a-zA-Z0-9_]', '', email.split('@')[0])[:20] or 'user'
             username, counter = base, 1
             while User.objects.filter(username=username).exists():
@@ -1090,6 +1166,12 @@ class GoogleAuthView(APIView):
             profile.save(update_fields=['user_type'])
 
         refresh = RefreshToken.for_user(user)
+        activity_log(
+            user, 'user', 'Signed Up' if created else 'Logged In',
+            target_type='user', target_id=user.id,
+            target_label=user.get_full_name() or user.username,
+            details={'method': 'google'},
+        )
         return Response({
             'access': str(refresh.access_token),
             'refresh': str(refresh),

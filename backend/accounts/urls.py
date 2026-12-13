@@ -1,9 +1,6 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
+from rest_framework_simplejwt.views import TokenRefreshView
 from .views import (
     CustomerAddressViewSet,
     AreaListView, AdminAreaListCreateView, AdminAreaDetailView,
@@ -17,7 +14,7 @@ from .views import (
     AdminResetPasswordView, AdminSendNotificationView, AdminNotificationHistoryView,
     NotificationTemplateListCreateView, NotificationTemplateDetailView,
     GoogleAuthView, MobileProfileConfigView, AdminMobileProfileConfigView,
-    SignInRateThrottle,
+    LoginView,
     RiderLocationView, AdminRiderLocationListView, AdminRiderTrailView,
     TrackingConfigView,
 )
@@ -43,7 +40,7 @@ urlpatterns = [
     path('admin/discount-categories/<int:pk>/', AdminDiscountCategoryDetailView.as_view(),
          name='admin-discount-category-detail'),
     path('google/', GoogleAuthView.as_view(), name='google_auth'),
-    path('login/', TokenObtainPairView.as_view(throttle_classes=[SignInRateThrottle]), name='token_obtain_pair'),
+    path('login/', LoginView.as_view(), name='token_obtain_pair'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('profile/', UserProfileView.as_view(), name='profile'),
     path('change-password/', ChangePasswordView.as_view(), name='change_password'),

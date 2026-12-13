@@ -4,6 +4,41 @@ from .serializers import ProductSerializer, CategorySerializer
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter
 
+from activities.service import log as activity_log
+
+
+class LoggedWritesMixin:
+    """Record every catalogue change in the activity log ('product' tab)."""
+    log_noun = ''
+    # Fields worth naming when they change; the rest are noted only as edited.
+    watched_fields = ()
+
+    def _log(self, action, obj, details=None, pk=None):
+        activity_log(
+            self.request.user, 'product', f'{self.log_noun} {action}',
+            target_type=self.log_noun.lower(), target_id=pk or obj.pk,
+            target_label=str(getattr(obj, 'name', obj))[:250],
+            details=details or {},
+        )
+
+    def perform_create(self, serializer):
+        self._log('Added', serializer.save())
+
+    def perform_update(self, serializer):
+        before = {f: getattr(serializer.instance, f, None) for f in self.watched_fields}
+        obj = serializer.save()
+        changes = {
+            f: f'{before[f]} → {getattr(obj, f, None)}'
+            for f in self.watched_fields
+            if before[f] != getattr(obj, f, None)
+        }
+        self._log('Updated', obj, changes)
+
+    def perform_destroy(self, instance):
+        pk = instance.pk
+        instance.delete()  # logged after, so a refused delete leaves no false record
+        self._log('Deleted', instance, pk=pk)
+
 
 class IsStaffOrReadOnly(permissions.BasePermission):
     """Allow anyone to read; only staff can write."""
@@ -13,7 +48,7 @@ class IsStaffOrReadOnly(permissions.BasePermission):
         return bool(request.user and request.user.is_authenticated and request.user.is_staff)
 
 
-class CategoryViewSet(viewsets.ModelViewSet):
+class CategoryViewSet(LoggedWritesMixin, viewsets.ModelViewSet):
     """Category CRUD. Staff see every category, everyone else only active ones.
 
     Staff need the full list to manage it — a hidden category has to stay
@@ -23,6 +58,8 @@ class CategoryViewSet(viewsets.ModelViewSet):
     queryset = Category.objects.all().order_by('name')
     serializer_class = CategorySerializer
     permission_classes = [IsStaffOrReadOnly]
+    log_noun = 'Category'
+    watched_fields = ('name', 'is_active')
 
     def get_queryset(self):
         qs = Category.objects.all().order_by('name')
@@ -36,9 +73,11 @@ class CategoryViewSet(viewsets.ModelViewSet):
         return qs.filter(is_active=True)
 
 
-class ProductViewSet(viewsets.ModelViewSet):
+class ProductViewSet(LoggedWritesMixin, viewsets.ModelViewSet):
     serializer_class = ProductSerializer
     permission_classes = [IsStaffOrReadOnly]
+    log_noun = 'Product'
+    watched_fields = ('name', 'price', 'is_active', 'is_refill', 'category_id')
     filter_backends = [DjangoFilterBackend, SearchFilter]
     filterset_fields = ['category', 'is_active', 'is_refill']
     search_fields = ['name', 'description']

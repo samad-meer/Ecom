@@ -91,6 +91,9 @@ REST_FRAMEWORK = {
         # Sign-in, sign-up and Google sign-in per IP: the password-guessing
         # guard, kept strict (accounts.views.SignInRateThrottle).
         'sign_in': '10/minute',
+        # What the app and website report about themselves: searches, product
+        # views, crashes. Batched, so a phone sends a few requests a minute.
+        'client_events': '30/minute',
         'user': '100/minute',
         # Riders report their position around the clock, so the shared 100/minute
         # user rate would 429 them along with the rest of the app's traffic.
@@ -128,6 +131,9 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     # Custom middleware for request logging
     'core.middleware.RequestLoggingMiddleware',
+    # Tells the activity log whether a request came from the app or a browser,
+    # and records server errors with who hit them.
+    'activities.middleware.ActivityContextMiddleware',
     # Innermost on purpose: a repeated offline write is answered from the
     # stored copy, but still passes through CORS and the request log above.
     'core.idempotency.IdempotencyMiddleware',

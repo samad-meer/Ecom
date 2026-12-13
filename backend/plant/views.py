@@ -114,23 +114,43 @@ class DeliveryRecordViewSet(viewsets.ModelViewSet):
     # idempotent and posts only deltas, so re-saving an unchanged record is a
     # no-op.
 
+    def _log_record(self, action, record, pk=None):
+        customer = record.customer
+        activity_log(
+            self.request.user, 'order', action,
+            target_type='delivery_record', target_id=pk or record.pk,
+            target_label=(
+                (customer.get_full_name() or customer.username) if customer
+                else (record.house or f'Delivery #{pk or record.pk}')
+            )[:250],
+            details={
+                'date': str(record.date),
+                'bottles': record.bottles,
+                'amount': str(record.amount),
+            },
+        )
+
     def perform_create(self, serializer):
         record = serializer.save()
         self._log_discount_override(record)
         from ledger.service import sync_delivery_record
         sync_delivery_record(record, actor=self.request.user)
+        self._log_record('Plant Delivery Recorded', record)
 
     def perform_update(self, serializer):
         record = serializer.save()
         self._log_discount_override(record)
         from ledger.service import sync_delivery_record
         sync_delivery_record(record, actor=self.request.user)
+        self._log_record('Plant Delivery Updated', record)
 
     def perform_destroy(self, instance):
         from ledger.service import void_delivery_record
         # Unwind first: the entries keep a reference to the record.
         void_delivery_record(instance, actor=self.request.user)
+        pk = instance.pk
         instance.delete()
+        self._log_record('Plant Delivery Deleted', instance, pk=pk)
 
 
 class _TypeViewSetMixin:

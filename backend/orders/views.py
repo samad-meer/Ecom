@@ -51,6 +51,22 @@ def with_order_items(qs):
     )
 
 
+def _items_summary(order, limit=6):
+    """'2 × 19L Refill, 1 × Tap' — what an order was for, for the activity log."""
+    lines = [
+        f'{item.quantity} × {item.product.name if item.product else "Removed product"}'
+        for item in order.items.select_related('product')
+    ]
+    more = len(lines) - limit
+    return ', '.join(lines[:limit]) + (f' + {more} more' if more > 0 else '')
+
+
+def _customer_name(order):
+    if order.user_id:
+        return order.user.get_full_name() or order.user.username
+    return order.guest_name or 'Guest'
+
+
 class OrderListCreateView(generics.ListCreateAPIView):
     serializer_class = OrderSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -61,7 +77,17 @@ class OrderListCreateView(generics.ListCreateAPIView):
         ).order_by('-created_at')
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        order = serializer.save(user=self.request.user)
+        activity_log(
+            self.request.user, 'order', 'Order Placed',
+            target_type='order', target_id=order.id,
+            target_label=f'Order #{order.id}',
+            details={
+                'items': _items_summary(order),
+                'total': str(order.total_price),
+                'payment': order.payment_method,
+            },
+        )
 
 class OrderDetailView(generics.RetrieveAPIView):
     serializer_class = OrderSerializer
@@ -262,8 +288,16 @@ def update_availability(request):
     profile = request.user.profile
     is_available = request.data.get('is_available')
     if is_available is not None:
+        was_available = profile.is_available
         profile.is_available = bool(is_available)
         profile.save()
+        if profile.is_available != was_available:
+            activity_log(
+                request.user, 'rider',
+                'Went Online' if profile.is_available else 'Went Offline',
+                target_type='staff', target_id=profile.id,
+                target_label=request.user.get_full_name() or request.user.username,
+            )
     return Response({'is_available': profile.is_available, 'message': 'Availability updated successfully'})
 
 class RiderVisitCreateView(APIView):
@@ -690,7 +724,12 @@ class AdminOrderListView(generics.ListCreateAPIView):
             request.user, 'order', 'Order Created',
             target_type='order', target_id=order.id,
             target_label=f'Order #{order.id}',
-            details={'status': order.status, 'total': str(order.total_price)},
+            details={
+                'customer': _customer_name(order),
+                'items': _items_summary(order),
+                'status': order.status,
+                'total': str(order.total_price),
+            },
         )
         auto_discount = getattr(order, '_auto_discount_amount', None)
         if auto_discount is not None:

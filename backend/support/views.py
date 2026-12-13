@@ -8,6 +8,20 @@ from django.shortcuts import get_object_or_404
 from core.image_limits import validate_image_list
 from .models import Complaint, ComplaintImage
 from .serializers import ComplaintSerializer, AdminComplaintSerializer
+from activities.service import log as activity_log
+
+
+def _log_complaint(actor, action, complaint, details=None, pk=None):
+    customer = complaint.user
+    activity_log(
+        actor, 'customer', action,
+        target_type='complaint', target_id=pk or complaint.pk,
+        target_label=(complaint.subject or f'Complaint #{pk or complaint.pk}')[:250],
+        details={
+            'customer': (customer.get_full_name() or customer.username) if customer else '',
+            **(details or {}),
+        },
+    )
 
 
 class ComplaintListCreateView(generics.ListCreateAPIView):
@@ -18,7 +32,8 @@ class ComplaintListCreateView(generics.ListCreateAPIView):
         return Complaint.objects.filter(user=self.request.user).prefetch_related('images').order_by('-created_at')
 
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        complaint = serializer.save(user=self.request.user)
+        _log_complaint(self.request.user, 'Complaint Submitted', complaint)
 
 
 class AdminComplaintListCreateView(APIView):
@@ -68,6 +83,7 @@ class AdminComplaintListCreateView(APIView):
         )
         for f in images:
             ComplaintImage.objects.create(complaint=complaint, image=f)
+        _log_complaint(request.user, 'Complaint Logged for Customer', complaint)
         return Response(
             AdminComplaintSerializer(complaint, context={'request': request}).data,
             status=status.HTTP_201_CREATED,
@@ -97,10 +113,18 @@ class AdminComplaintDetailView(APIView):
             complaint.admin_reply = reply
             complaint.admin_reply_at = timezone.now()
 
+        old_status = complaint.status
         if new_status and new_status in dict(Complaint.STATUS_CHOICES):
             complaint.status = new_status
 
         complaint.save()
+        if reply:
+            _log_complaint(request.user, 'Complaint Replied', complaint, {'status': complaint.status})
+        elif complaint.status != old_status:
+            _log_complaint(
+                request.user, 'Complaint Status Changed', complaint,
+                {'status': f'{old_status} → {complaint.status}'},
+            )
         return Response(AdminComplaintSerializer(complaint, context={'request': request}).data)
 
     def put(self, request, pk):
@@ -128,4 +152,5 @@ class AdminComplaintDetailView(APIView):
             return err
         complaint = self._get(pk)
         complaint.delete()
+        _log_complaint(request.user, 'Complaint Deleted', complaint, pk=pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
