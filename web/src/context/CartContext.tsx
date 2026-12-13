@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { CartItem, Product } from "@/lib/types";
 import { STORAGE_KEYS } from "@/lib/constants";
+import { trackAddToCart } from "@/lib/events";
 
 interface CartContextValue {
   items: CartItem[];
@@ -43,6 +44,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, hydrated]);
 
   const add = useCallback((product: Product, quantity = 1) => {
+    trackAddToCart(product.id, quantity);
     setItems((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
       if (existing) {

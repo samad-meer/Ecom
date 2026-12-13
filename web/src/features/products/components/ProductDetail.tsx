@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ShoppingCart, ArrowLeft, CheckCircle2 } from "lucide-react";
@@ -15,6 +15,7 @@ import {
   useToast,
 } from "@/components/ui";
 import { useProduct } from "../hooks/useProduct";
+import { trackProductView } from "@/lib/events";
 import { ProductImage } from "./ProductImage";
 
 export function ProductDetail({ id }: { id: string }) {
@@ -23,6 +24,11 @@ export function ProductDetail({ id }: { id: string }) {
   const notify = useToast();
   const { data: product, loading, error } = useProduct(id);
   const [qty, setQty] = useState(1);
+
+  const productId = product?.id;
+  useEffect(() => {
+    if (productId) trackProductView(productId);
+  }, [productId]);
 
   if (loading) {
     return (

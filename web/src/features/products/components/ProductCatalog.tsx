@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { trackSearch } from "@/lib/events";
 import { Card } from "@/components/ui";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useCategories } from "../hooks/useCategories";
@@ -21,6 +22,20 @@ export function ProductCatalog() {
     loading,
     error,
   } = useProducts({ category, search: debouncedSearch });
+
+  // What customers look for, and whether the shop had it: reported once they
+  // have stopped typing and the matching products have loaded, once per search.
+  const lastSearchSent = useRef("");
+  useEffect(() => {
+    const query = debouncedSearch.trim();
+    if (loading || error || query.length < 2) return;
+    if (query.toLowerCase() === lastSearchSent.current) return;
+    const timer = setTimeout(() => {
+      lastSearchSent.current = query.toLowerCase();
+      trackSearch(query, products?.length ?? 0);
+    }, 1200);
+    return () => clearTimeout(timer);
+  }, [debouncedSearch, loading, error, products]);
 
   return (
     <div className="flex flex-col gap-10">
