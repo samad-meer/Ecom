@@ -1,6 +1,6 @@
 import { API_URL } from '../constants/config';
 import { Product, Category } from '../types/product';
-import { fetchWithDeadline, readThroughCache } from './authService';
+import { fetchWithDeadline, readThroughCache, retryServerErrors } from './authService';
 import { peekJson } from '../offline/cache';
 
 /**
@@ -12,14 +12,15 @@ import { peekJson } from '../offline/cache';
  */
 const cachedRead = (url: string): Promise<Response> =>
   readThroughCache(url, async (timeoutMs) => {
-    let res = await fetchWithDeadline(url, {}, timeoutMs);
-    for (const wait of [600, 1500]) {
-      if (res.status < 500) break;
-      await new Promise((resolve) => setTimeout(resolve, wait));
-      res = await fetchWithDeadline(url, {}, timeoutMs);
-    }
-    return res;
+    const send = () => fetchWithDeadline(url, {}, timeoutMs);
+    return retryServerErrors(await send(), send);
   });
+
+/** The server's own reason when it gave one, else a plain line with the code. */
+const failure = async (response: Response, what: string): Promise<Error> => {
+  const body = await response.json().catch(() => null);
+  return new Error(body?.detail ? String(body.detail) : `${what} (error ${response.status}).`);
+};
 
 const productsUrl = (categoryId?: number) =>
   `${API_URL}/products/${categoryId ? `?category=${categoryId}` : ''}`;
@@ -33,9 +34,7 @@ const CATEGORIES_URL = `${API_URL}/categories/?active=true`;
 export const ProductService = {
   getAllProducts: async (categoryId?: number): Promise<Product[]> => {
     const response = await cachedRead(productsUrl(categoryId));
-    if (!response.ok) {
-      throw new Error(`Network response was not ok: ${response.status}`);
-    }
+    if (!response.ok) throw await failure(response, 'Could not load the products');
     return response.json();
   },
 

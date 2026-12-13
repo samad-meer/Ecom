@@ -3,6 +3,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { reportError } from '../services/crashReporting';
+import { reportAppError } from '../services/activityEvents';
 
 /**
  * Catches render errors so one bad screen does not take the whole app with it.
@@ -41,6 +42,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     console.error('Unhandled render error:', error, info.componentStack);
     this.setState({ componentStack: info.componentStack || null });
     reportError(error, { componentStack: info.componentStack });
+    reportAppError(error, { kind: 'render' });
   }
 
   render() {

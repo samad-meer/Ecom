@@ -7,6 +7,18 @@ import { initCrashReporting } from './src/services/crashReporting';
 
 initCrashReporting();
 
+// Also into the admin's activity log, which needs no outside service. Written
+// to the phone before the app closes, and sent on the next launch.
+import { installGlobalErrorReporting } from './src/services/activityEvents';
+
+installGlobalErrorReporting();
+
+// Before anything can make a request: a web page sent in place of an API
+// answer is turned into an error the screens can show (see apiGuard.ts).
+import { installApiGuard } from './src/services/apiGuard';
+
+installApiGuard();
+
 // Imported for its side effect: the module defines the background location task
 // at import time. Android restarts the JS bundle headlessly to deliver a
 // location batch, and nothing renders in that context — so the definition has

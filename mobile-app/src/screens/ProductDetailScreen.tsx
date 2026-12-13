@@ -8,11 +8,16 @@ import { RootStackParamList } from '../types/navigation';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
 import { StatusPill } from '../components/ui';
+import { trackProductView } from '../services/activityEvents';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProductDetail'>;
 
 export const ProductDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const { product } = route.params;
+
+  useEffect(() => {
+    trackProductView(product.id);
+  }, [product.id]);
   const { addToCart } = useCart();
   const { t } = useLanguage();
   const [quantity, setQuantity] = useState(1);

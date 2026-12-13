@@ -1,7 +1,8 @@
 import { colors, radius, shadow } from './src/theme';
 import React, { useContext } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, createNavigationContainerRef } from '@react-navigation/native';
+import { setCurrentScreen } from './src/services/activityEvents';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { TouchableOpacity, Text, StyleSheet, View, ActivityIndicator } from 'react-native';
@@ -362,6 +363,10 @@ const navTheme = {
   },
 };
 
+// Module-level, not a hook: AppContent returns early while bootstrapping.
+const navigationRef = createNavigationContainerRef();
+const noteCurrentScreen = () => setCurrentScreen(navigationRef.getCurrentRoute()?.name);
+
 const AppContent = () => {
   const { user, isBootstrapping } = useContext(AuthContext);
   const insets = useSafeAreaInsets();
@@ -387,7 +392,12 @@ const AppContent = () => {
   // OfflineFrame: the offline / "sending saved changes" strip at the top.
   const tree = (
     <OfflineFrame enabled={!!user}>
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navTheme}
+      onReady={noteCurrentScreen}
+      onStateChange={noteCurrentScreen}
+    >
       <Stack.Navigator
         screenOptions={{ ...headerOptions(), contentStyle: screenContentStyle }}
       >

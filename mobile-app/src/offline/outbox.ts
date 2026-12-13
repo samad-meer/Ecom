@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { authedFetch } from '../services/authService';
+import { reportAppError } from '../services/activityEvents';
 import { isNetworkError, isOnline, subscribeOnline } from './network';
 
 /**
@@ -163,6 +164,7 @@ const send = async (item: OutboxItem): Promise<Step> => {
       status: 'failed',
       error: 'This was saved on the phone more than 6 days ago and never confirmed. Check with the office whether it arrived before sending it again.',
     });
+    reportAppError(`${item.label}: not confirmed after 6 days`, { kind: 'sync' });
     return 'next';
   }
 
@@ -202,6 +204,7 @@ const send = async (item: OutboxItem): Promise<Step> => {
     waiter({ ok: false, error });
   } else {
     await update(item.id, { status: 'failed', error });
+    reportAppError(`${item.label}: ${error}`, { kind: 'sync' });
   }
   return 'next';
 };

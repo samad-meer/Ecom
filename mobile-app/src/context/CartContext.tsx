@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Product } from '../types/product';
 import { CartItem } from '../types/cart';
+import { trackAddToCart } from '../services/activityEvents';
 
 interface CartContextType {
   items: CartItem[];
@@ -48,6 +49,7 @@ export const CartProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, [items]);
 
   const addToCart = (product: Product, quantity: number = 1) => {
+    trackAddToCart(product.id, quantity);
     setItems((prevItems) => {
       const existingItem = prevItems.find((item) => item.id === product.id);
       if (existingItem) {

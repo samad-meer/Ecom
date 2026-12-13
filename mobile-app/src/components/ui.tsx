@@ -18,8 +18,20 @@ export const friendlyError = (message?: string | null): string => {
   if (/not valid for any token|token.*expired|credentials were not provided/i.test(raw)) {
     return 'Your session has expired. Please sign out and sign in again.';
   }
+  if (UNREADABLE_REPLY.test(raw)) {
+    return 'The server sent a reply the app could not read. Please try again in a moment.';
+  }
   return raw;
 };
+
+/**
+ * What `response.json()` says when the reply was not JSON: cut short on a weak
+ * signal, or not from the API at all. apiGuard.ts catches the usual case (a
+ * web page); this is for whatever still gets past it, because the engine's own
+ * wording ("JSON Parse error: Unexpected character: <") means nothing to a
+ * customer.
+ */
+export const UNREADABLE_REPLY = /json parse error|unexpected (token|character|end of)|is not valid json/i;
 
 interface ErrorStateProps {
   /** The real error text. It is shown, not hidden behind a generic line. */

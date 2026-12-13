@@ -2,6 +2,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../constants/config';
 import { noteServedFromCache, noteServedFromNetwork, readCached, saveCached } from '../offline/cache';
 import { isNetworkError, isOnline, RequestTimeout } from '../offline/network';
+import { CLIENT_HEADER } from './clientInfo';
+
+// Lets the server's activity log tell the app from the website, and which
+// build on which phone.
+const withClientHeader = (headers?: HeadersInit): HeadersInit => {
+  if (headers instanceof Headers) {
+    const copy = new Headers(headers);
+    copy.set('X-Client', CLIENT_HEADER);
+    return copy;
+  }
+  if (Array.isArray(headers)) return [...headers, ['X-Client', CLIENT_HEADER]];
+  return { 'X-Client': CLIENT_HEADER, ...(headers || {}) };
+};
 
 /**
  * fetch that gives up after `timeoutMs`. React Native's own fetch never does:
@@ -15,13 +28,33 @@ export const fetchWithDeadline = async (url: string, init: RequestInit, timeoutM
   if (outer?.aborted) controller.abort();
   else outer?.addEventListener?.('abort', () => controller.abort());
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await fetch(url, { ...init, headers: withClientHeader(init.headers), signal: controller.signal });
   } catch (error: any) {
     if (error?.name === 'AbortError') throw new RequestTimeout();
     throw error;
   } finally {
     clearTimeout(timer);
   }
+};
+
+/**
+ * The shared host now and then answers with a 500, a 502 or its own error
+ * page, and the same request works a second later. Given such an answer, ask
+ * up to twice more before it counts as a failure.
+ *
+ * Only for requests that are safe to repeat: reads, and a sign-in. A write
+ * that may already have been recorded is never sent again from here.
+ */
+export const retryServerErrors = async (
+  res: Response,
+  again: () => Promise<Response>,
+): Promise<Response> => {
+  for (const wait of [600, 1500]) {
+    if (res.status < 500) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    res = await again();
+  }
+  return res;
 };
 
 /** With a saved copy to fall back on, there is no point waiting long. */
@@ -199,15 +232,9 @@ const sendAuthed = async (url: string, init: RequestInit, timeoutMs: number): Pr
     const fresh = await refreshAccessToken();
     if (fresh) { token = fresh; res = await send(fresh); }
   }
-  // The shared host now and then answers a request with a 500 or 502 that
-  // works a second later. Reads are safe to repeat; writes are never retried.
+  // Reads are safe to repeat; writes are never retried.
   const method = (init.method || 'GET').toUpperCase();
-  for (const wait of method === 'GET' ? [600, 1500] : []) {
-    if (res.status < 500) break;
-    await new Promise((resolve) => setTimeout(resolve, wait));
-    res = await send(token);
-  }
-  return res;
+  return method === 'GET' ? retryServerErrors(res, () => send(token)) : res;
 };
 
 /**
@@ -250,13 +277,16 @@ export const authService = {
   async login(credentials: any) {
     console.log('🔵 Logging in to:', `${API_URL}/auth/login/`);
     try {
-      const response = await fetchWithTimeout(`${API_URL}/auth/login/`, {
+      // Signing in changes nothing on the server, so it is safe to ask again
+      // when the host stumbles.
+      const send = () => fetchWithTimeout(`${API_URL}/auth/login/`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(credentials),
       });
+      const response = await retryServerErrors(await send(), send);
 
       const data = await response.json();
       console.log('✅ Login response:', response.status);
@@ -275,11 +305,12 @@ export const authService = {
   async getProfile(token: string) {
     console.log('🔵 Fetching profile from:', `${API_URL}/auth/profile/`);
     try {
-      const response = await fetchWithTimeout(`${API_URL}/auth/profile/`, {
+      const send = () => fetchWithTimeout(`${API_URL}/auth/profile/`, {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
       });
+      const response = await retryServerErrors(await send(), send);
 
       const data = await response.json();
       console.log('✅ Profile response:', response.status);

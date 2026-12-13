@@ -15,6 +15,8 @@ jest.mock('../network', () => ({
   isNetworkError: (e: any) => /network request failed|timeout/i.test(String(e?.message)),
 }));
 
+jest.mock('../../services/activityEvents', () => ({ reportAppError: jest.fn() }));
+
 let mockUuid = 0;
 jest.mock('expo-crypto', () => ({ randomUUID: () => `write-${++mockUuid}` }));
 

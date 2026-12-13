@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, TextInput, RefreshControl, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -16,6 +16,7 @@ import { AuthContext } from '../context/AuthContext';
 import { getOrders, Order } from '../services/orderService';
 import { authService, getAuthToken } from '../services/authService';
 import { friendlyError, StatusPill, orderStatusTone } from '../components/ui';
+import { trackSearch } from '../services/activityEvents';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -112,6 +113,19 @@ export const HomeScreen: React.FC = () => {
       return 0;
     });
   }, [products, searchQuery]);
+
+  // What customers look for, and whether the shop had it: reported once they
+  // stop typing, not letter by letter, and each search only once.
+  const lastSearchSent = useRef('');
+  useEffect(() => {
+    const query = searchQuery.trim();
+    if (query.length < 2 || query.toLowerCase() === lastSearchSent.current) return;
+    const timer = setTimeout(() => {
+      lastSearchSent.current = query.toLowerCase();
+      trackSearch(query, filteredProducts.length);
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [searchQuery, filteredProducts.length]);
 
   // The customer's last real order, limited to what is still on sale.
   const usual = useMemo(() => {

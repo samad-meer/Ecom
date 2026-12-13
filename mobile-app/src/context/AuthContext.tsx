@@ -7,6 +7,8 @@ import { startRiderTracking, stopRiderTracking, stopRiderTrackingForLogout } fro
 import { identifyUser } from '../services/crashReporting';
 import { clearCache, setCacheUser } from '../offline/cache';
 import { setOutboxUser } from '../offline/outbox';
+import { flushEvents, setEventsUser } from '../services/activityEvents';
+import { UNREADABLE_REPLY } from '../components/ui';
 
 /**
  * Tell the offline store whose data it is holding. Called just BEFORE `user`
@@ -16,6 +18,7 @@ import { setOutboxUser } from '../offline/outbox';
 const pointOfflineStoreAt = (userId: number | null) => {
   setCacheUser(userId);
   setOutboxUser(userId);
+  setEventsUser(userId);
 };
 
 interface User {
@@ -73,6 +76,11 @@ export interface AuthError extends Error {
  */
 const humanise = (message: string): string => {
   const raw = (message || '').toLowerCase();
+  // First, because one engine words a parse failure as "Unexpected token …
+  // is not valid JSON", which the session check below would claim.
+  if (UNREADABLE_REPLY.test(raw)) {
+    return 'The server sent a reply the app could not read. Please try again in a moment.';
+  }
   if (raw.includes('token') && (raw.includes('not valid') || raw.includes('expired'))) {
     return 'Your session has expired. Please sign in again.';
   }
@@ -81,6 +89,11 @@ const humanise = (message: string): string => {
   }
   if (raw.includes('network request failed') || raw.includes('failed to fetch')) {
     return 'Cannot reach the server. Check your connection and try again.';
+  }
+  if (raw.includes('request timeout')) {
+    // The server sleeps when nobody has used it for a while and can take most
+    // of a minute to wake, so a timeout is as likely that as a bad signal.
+    return 'The server took too long to answer. Please try again.';
   }
   return message;
 };
@@ -266,8 +279,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } catch {
         message = e.message;
       }
-      setError(humanise(message as string));
-      throw new Error(message as string);
+      // The same words in the banner and in the "Login Failed" box: the box
+      // used to show the raw text the banner had already put into plain words.
+      const shown = humanise(message as string);
+      setError(shown);
+      throw new Error(shown);
     } finally {
       console.log('🔓 Setting isLoading to false');
       setIsLoading(false);
@@ -363,6 +379,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (e) {
       console.error('Stop tracking failed', e);
     }
+    // Same reason: searches and errors waiting on the phone are filed under
+    // this account, so they go while it can still sign the request. Brief.
+    await Promise.race([flushEvents(), new Promise((resolve) => setTimeout(resolve, 4000))]);
     try {
       await AsyncStorage.multiRemove(['auth_token', 'refresh_token', 'auth_user']);
       // Saved copies of this user's data go. Their unsent changes stay on the

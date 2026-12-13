@@ -15,7 +15,9 @@ module.exports = {
     name: "Century Sip",
     slug: "mobile-app",
     owner: "samadfastnexa",
-    version: "1.0.0",
+    // Shown on the admin's People list for every phone, so raise it with each
+    // APK handed out: it is how the office tells who has the new build.
+    version: "1.1.0",
     orientation: "portrait",
     icon: "./assets/icon.png",
     userInterfaceStyle: "light",
