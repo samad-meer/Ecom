@@ -859,10 +859,46 @@ export interface Receivable {
   customer_code: string | null;
   phone: string | null;
   address: string | null;
+  /** Area on the customer's profile; may be blank. */
+  area?: string | null;
   balance: string;
   bottles_held: number;
   last_entry_date: string | null;
   last_payment_date: string | null;
+}
+
+export type ReceivableStatus = "owing" | "credit" | "settled" | "all";
+export type ReceivableSort =
+  | "balance_desc" | "balance_asc" | "name" | "last_payment" | "bottles_desc" | "code";
+
+/** Every filter the receivables list understands. All optional, all combine. */
+export interface ReceivableFilters {
+  /** Name, username, phone or account code. */
+  customer?: string;
+  /** House, block, area or full address — saved addresses included. */
+  address?: string;
+  /** One area, matched exactly. */
+  area?: string;
+  status?: ReceivableStatus;
+  /** Owed amount bounds, in PKR. */
+  min_balance?: string;
+  max_balance?: string;
+  bottles?: "held" | "none";
+  /** Nothing paid in this many days (never paid counts too). */
+  no_payment_days?: number;
+  sort?: ReceivableSort;
+}
+
+export interface ReceivableList {
+  count: number;
+  results: Receivable[];
+  /** Totals over every matching customer, not just this page. */
+  summary?: {
+    total_owed: string;
+    total_credit: string;
+    owing_count: number;
+    credit_count: number;
+  };
 }
 
 export interface StatementFilters {
@@ -870,6 +906,8 @@ export interface StatementFilters {
   end?: string;
   source?: "shop" | "plant" | "manual";
   entry_type?: LedgerEntryType;
+  /** Money direction: what was billed, or what came in. */
+  kind?: "charges" | "payments";
 }
 
 export interface RecordPaymentInput {

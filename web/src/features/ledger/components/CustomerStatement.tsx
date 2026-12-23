@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import {
-  ArrowLeft, Download, MessageCircle, Package, Share2, TrendingDown, TrendingUp, Wallet,
+  ArrowLeft, Download, MessageCircle, Package, Printer, Scale, Share2,
+  TrendingDown, TrendingUp, Wallet,
 } from "lucide-react";
 import type { StatementFilters } from "@/lib/types";
 import { formatPrice } from "@/lib/format";
@@ -13,6 +14,33 @@ import { cn } from "@/lib/cn";
 import { useStatement } from "../hooks/useLedger";
 import { StatementTable } from "./StatementTable";
 import { RecordPaymentModal } from "./RecordPaymentModal";
+import { ManualEntryModal } from "./ManualEntryModal";
+
+/** Quick periods, so a month's statement is one tap rather than two dates. */
+function presetRange(key: "month" | "last_month" | "3_months" | "year"): { start: string; end: string } {
+  const now = new Date();
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  switch (key) {
+    case "month":
+      return { start: iso(new Date(y, m, 1)), end: iso(now) };
+    case "last_month":
+      return { start: iso(new Date(y, m - 1, 1)), end: iso(new Date(y, m, 0)) };
+    case "3_months":
+      return { start: iso(new Date(y, m - 2, 1)), end: iso(now) };
+    case "year":
+      return { start: iso(new Date(y, 0, 1)), end: iso(now) };
+  }
+}
+
+const PRESETS = [
+  { key: "month", label: "This month" },
+  { key: "last_month", label: "Last month" },
+  { key: "3_months", label: "3 months" },
+  { key: "year", label: "This year" },
+] as const;
 
 function Stat({
   icon: Icon, label, value, tint, sub,
@@ -42,8 +70,10 @@ export function CustomerStatement({ userId, onBack }: CustomerStatementProps) {
   const notify = useToast();
   const [filters, setFilters] = useState<StatementFilters>({});
   const [payOpen, setPayOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const statement = useStatement(userId, filters);
 
   if (statement.loading) {
@@ -78,6 +108,17 @@ export function CustomerStatement({ userId, onBack }: CustomerStatementProps) {
       notify(e instanceof Error ? e.message : "Download failed.", "error");
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const print = async () => {
+    setPrinting(true);
+    try {
+      await ledgerApi.printStatement(userId, filters);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Could not open the statement.", "error");
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -126,6 +167,12 @@ export function CustomerStatement({ userId, onBack }: CustomerStatementProps) {
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => setPayOpen(true)}>
             <Wallet size={15} /> Record payment
+          </Button>
+          <Button variant="ghost" onClick={() => setAdjustOpen(true)}>
+            <Scale size={15} /> Adjust balance
+          </Button>
+          <Button variant="ghost" onClick={print} loading={printing}>
+            <Printer size={15} /> Print
           </Button>
           <Button variant="ghost" onClick={share} loading={sharing}>
             <Share2 size={15} /> Send statement
@@ -187,7 +234,29 @@ export function CustomerStatement({ userId, onBack }: CustomerStatementProps) {
           value={filters.end || ""}
           onChange={(e) => setFilters((f) => ({ ...f, end: e.target.value || undefined }))}
         />
-        {(filters.start || filters.end || filters.source) && (
+        <div className="flex flex-wrap gap-1.5">
+          {PRESETS.map((p) => {
+            const range = presetRange(p.key);
+            const active = filters.start === range.start && filters.end === range.end;
+            return (
+              <button
+                key={p.key}
+                onClick={() => setFilters((f) => (active
+                  ? { ...f, start: undefined, end: undefined }
+                  : { ...f, ...range }))}
+                className={cn(
+                  "rounded-full border px-3 py-1 text-xs font-medium transition",
+                  active
+                    ? "border-sky-400/40 bg-sky-400/15 text-sky-200"
+                    : "border-white/10 text-mist/50 hover:text-mist"
+                )}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
+        {(filters.start || filters.end || filters.source || filters.kind) && (
           <button
             onClick={() => setFilters({})}
             className="text-sm text-mist/50 underline transition hover:text-mist"
@@ -195,7 +264,22 @@ export function CustomerStatement({ userId, onBack }: CustomerStatementProps) {
             Clear
           </button>
         )}
-        <div className="ml-auto flex gap-1.5">
+        <div className="ml-auto flex flex-wrap gap-1.5">
+          {([["charges", "Charges"], ["payments", "Payments"]] as const).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => setFilters((f) => ({ ...f, kind: f.kind === k ? undefined : k }))}
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-medium transition",
+                filters.kind === k
+                  ? "border-amber-400/40 bg-amber-400/15 text-amber-200"
+                  : "border-white/10 text-mist/50 hover:text-mist"
+              )}
+            >
+              {label}
+            </button>
+          ))}
+          <span className="mx-1 w-px self-stretch bg-white/10" />
           {(["shop", "plant", "manual"] as const).map((src) => (
             <button
               key={src}
@@ -214,6 +298,13 @@ export function CustomerStatement({ userId, onBack }: CustomerStatementProps) {
       </div>
 
       <StatementTable statement={data} onChanged={statement.reload} />
+
+      <ManualEntryModal
+        open={adjustOpen}
+        customer={{ id: userId, name: customer.name }}
+        onClose={() => setAdjustOpen(false)}
+        onPosted={statement.reload}
+      />
 
       <RecordPaymentModal
         open={payOpen}

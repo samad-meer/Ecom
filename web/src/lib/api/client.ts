@@ -1,5 +1,6 @@
 import { API_URL, STORAGE_KEYS } from "../constants";
 import { clearSavedPages } from "../savedPages";
+import { describeRequest, noteRequestAnswer, noteRequestProblem } from "../requestProblems";
 import type { Paginated } from "../types";
 
 /* ---------- Token storage ---------- */
@@ -36,6 +37,38 @@ export class ApiError extends Error {
 }
 
 /* ---------- Core fetch wrapper ---------- */
+
+/** The page's own name for itself: "503 Service Unavailable", "One moment, please...". */
+function titleOf(page: string): string {
+  const found = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(page) || /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(page);
+  return (found ? found[1] : "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
+/**
+ * The API answers in JSON, always. A web page in its place comes from the host
+ * in front of it: its error page while the server restarts or is over its
+ * limits, a security check. Read as JSON it fails with "Unexpected token '<'",
+ * and under a 200 it would have passed for success. It becomes an ApiError
+ * the pages already know how to show, and is noted for the activity log.
+ */
+async function webPageError(res: Response, request: string): Promise<ApiError> {
+  const page = await res.text().catch(() => "");
+  const named = titleOf(page).replace(new RegExp(`^${res.status}\\s*[-:]?\\s*`), "");
+  const code = `HTTP ${res.status}${named ? `: ${named}` : ""}`;
+  noteRequestProblem({
+    kind: "web_page",
+    request,
+    status: res.status,
+    message: `HTTP ${res.status}${named ? ` ${named}` : ""}`,
+  });
+  // A page is never a success, whatever status it came under.
+  const status = res.status >= 400 && res.status <= 599 ? res.status : 503;
+  const what =
+    status >= 500
+      ? "The server is busy or restarting. Please try again in a moment."
+      : "The server could not handle this request.";
+  return new ApiError(`${what} (${code})`, status);
+}
 
 interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
@@ -133,16 +166,36 @@ export async function apiFetch<T = unknown>(
     finalHeaders["Authorization"] = `Bearer ${tokenStore.access}`;
   }
 
-  const res = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    headers: finalHeaders,
-    body:
-      body === undefined
-        ? undefined
-        : body instanceof FormData
-          ? body
-          : JSON.stringify(body),
-  });
+  const request = describeRequest(rest.method, path);
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...rest,
+      headers: finalHeaders,
+      body:
+        body === undefined
+          ? undefined
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
+    });
+  } catch (error) {
+    // No answer at all: the browser is offline, or the server could not be
+    // reached. The server never hears of it, so it is noted here.
+    if ((error as { name?: string } | null)?.name !== "AbortError") {
+      noteRequestProblem({
+        kind: "unreachable",
+        request,
+        message: String((error as { message?: unknown } | null)?.message || error).slice(0, 200),
+      });
+    }
+    throw error;
+  }
+
+  if ((res.headers.get("content-type") || "").toLowerCase().includes("text/html")) {
+    throw await webPageError(res, request);
+  }
+  noteRequestAnswer(request, res.status);
 
   // Single token refresh attempt on 401 for authenticated calls.
   if (res.status === 401 && auth && retry) {

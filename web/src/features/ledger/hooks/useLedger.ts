@@ -2,16 +2,16 @@
 
 import { useAsync } from "@/hooks/useAsync";
 import { ledgerApi } from "@/lib/api";
-import type { PaymentClaimStatus, StatementFilters } from "@/lib/types";
+import type { PaymentClaimStatus, ReceivableFilters, StatementFilters } from "@/lib/types";
 
 /** Serialize filters so a fresh object identity doesn't re-trigger the fetch. */
 const filterKey = (f: StatementFilters) =>
-  `${f.start ?? ""}|${f.end ?? ""}|${f.source ?? ""}|${f.entry_type ?? ""}`;
+  `${f.start ?? ""}|${f.end ?? ""}|${f.source ?? ""}|${f.entry_type ?? ""}|${f.kind ?? ""}`;
 
-export function useReceivables(search: string, onlyOwing: boolean) {
+export function useReceivables(filters: ReceivableFilters) {
   return useAsync(
-    () => ledgerApi.receivables({ search, only_owing: onlyOwing }),
-    [search, onlyOwing],
+    () => ledgerApi.receivables(filters),
+    [JSON.stringify(filters)],
     { cacheKey: "receivables" }
   );
 }

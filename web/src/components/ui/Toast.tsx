@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { CheckCircle2, AlertCircle, Info } from "lucide-react";
+import { reportShownError } from "@/lib/events";
 
 type ToastKind = "success" | "error" | "info";
 interface Toast {
@@ -30,6 +31,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   const notify = useCallback((message: string, kind: ToastKind = "success") => {
+    // Every error pop-up reaches the activity log, from whichever page shows it.
+    if (kind === "error") reportShownError(message, "toast");
     const id = Date.now() + Math.random();
     setToasts((t) => [...t, { id, message, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);

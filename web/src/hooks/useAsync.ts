@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { readSaved, writeSaved } from "@/lib/savedPages";
+import { ApiError } from "@/lib/api/client";
+import { reportShownError } from "@/lib/events";
 
 export { clearSavedPages } from "@/lib/savedPages";
 
@@ -61,11 +63,16 @@ export function useAsync<T>(
         setData(d);
         if (key) writeSaved(key, d);
       })
-      .catch(
-        (e) =>
-          active &&
-          setError(e instanceof Error ? e.message : "Something went wrong.")
-      )
+      .catch((e) => {
+        if (!active) return;
+        const message = e instanceof Error ? e.message : "Something went wrong.";
+        setError(message);
+        // A page that could not load reaches the activity log. Not a lapsed
+        // sign-in: that sends the person to the sign-in page, as it should.
+        if (!(e instanceof ApiError && e.status === 401)) {
+          reportShownError(`Could not load: ${message}`, "screen_error");
+        }
+      })
       .finally(() => active && setLoading(false));
     return () => {
       active = false;

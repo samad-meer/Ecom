@@ -1,4 +1,5 @@
-import { apiDownload, apiFetch, apiShare } from "./client";
+import { API_URL } from "../constants";
+import { ApiError, apiDownload, apiFetch, apiShare, freshAccessToken } from "./client";
 import type {
   BusinessInfo,
   LedgerEntry,
@@ -8,7 +9,8 @@ import type {
   PaymentClaim,
   PaymentClaimList,
   PaymentClaimStatus,
-  Receivable,
+  ReceivableFilters,
+  ReceivableList,
   RecordPaymentInput,
   StatementFilters,
 } from "../types";
@@ -19,6 +21,7 @@ function query(filters: StatementFilters = {}): string {
   if (filters.end) params.set("end", filters.end);
   if (filters.source) params.set("source", filters.source);
   if (filters.entry_type) params.set("entry_type", filters.entry_type);
+  if (filters.kind) params.set("kind", filters.kind);
   const qs = params.toString();
   return qs ? `?${qs}` : "";
 }
@@ -102,15 +105,14 @@ export const ledgerApi = {
     });
   },
 
-  receivables(opts: { search?: string; only_owing?: boolean } = {}) {
+  receivables(filters: ReceivableFilters = {}, limit = 500) {
     const params = new URLSearchParams();
-    if (opts.search) params.set("search", opts.search);
-    if (opts.only_owing) params.set("only_owing", "true");
-    const qs = params.toString();
-    return apiFetch<{ count: number; results: Receivable[] }>(
-      `/ledger/customers/${qs ? `?${qs}` : ""}`,
-      { auth: true }
-    );
+    for (const [key, value] of Object.entries(filters)) {
+      if (value === undefined || value === null || value === "") continue;
+      params.set(key, String(value).trim());
+    }
+    params.set("limit", String(limit));
+    return apiFetch<ReceivableList>(`/ledger/customers/?${params.toString()}`, { auth: true });
   },
 
   statement(userId: number, filters: StatementFilters = {}) {
@@ -189,6 +191,40 @@ export const ledgerApi = {
       `/ledger/customers/${userId}/statement.pdf${query(filters)}`,
       `statement-${username}.pdf`
     );
+  },
+
+  /**
+   * Open the statement PDF in a new tab, where the browser's viewer prints it.
+   * The tab is opened before the download starts: a tab opened after an await
+   * is treated as a popup and blocked.
+   */
+  async printStatement(userId: number, filters: StatementFilters = {}) {
+    const tab = window.open("", "_blank");
+    try {
+      const token = await freshAccessToken();
+      const res = await fetch(
+        `${API_URL}/ledger/customers/${userId}/statement.pdf${query(filters)}`,
+        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+      );
+      if (!res.ok) throw new ApiError("Could not load the statement", res.status);
+      const url = URL.createObjectURL(await res.blob());
+      if (tab) {
+        tab.location.href = url;
+      } else {
+        // Popups blocked: hand over the file instead of leaving the app.
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `statement-${userId}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      // Long enough for the viewer to load it; the tab keeps its own copy.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (e) {
+      tab?.close();
+      throw e;
+    }
   },
 
   /**

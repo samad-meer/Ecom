@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useRef, Fragment } from "react";
 import {
   Activity, RefreshCw, Filter, Search, Calendar, Loader2, AlertTriangle,
-  Smartphone, Globe, X, ChevronDown, ChevronRight, BarChart3, Bug, Download, Users, Phone,
+  Smartphone, Globe, X, ChevronDown, ChevronRight, BarChart3, Bug, Download, Users, Phone, WifiOff,
 } from "lucide-react";
 import { apiDownload, apiFetch } from "@/lib/api/client";
 import { Button, Card, Skeleton, useToast } from "@/components/ui";
@@ -60,7 +60,23 @@ interface Insights {
   };
   errors: { count: number; people: number; top: { error: string; count: number }[] };
   active_people: Record<string, number>;
+  /** How many customers reached each step towards an order. Older servers leave these out. */
+  funnel?: { step: string; people: number }[];
+  top_screens?: { screen: string; count: number; people: number }[];
+  connection?: {
+    count: number;
+    people: number;
+    by_action: Record<string, number>;
+    top_requests: { request: string; count: number }[];
+  };
 }
+
+/** What each kind of connection trouble means. */
+const CONNECTION_MEANING: Record<string, string> = {
+  "No Internet": "no connection on the device",
+  "Could Not Reach Server": "connected, but the server did not answer",
+  "Server Too Slow": "gave up waiting for an answer",
+};
 
 interface Person {
   id: number;
@@ -99,9 +115,13 @@ const TABS: { key: string; label: string }[] = [
   { key: "rider",    label: "Riders" },
   { key: "customer", label: "Customers" },
   { key: "shopping", label: "Shopping" },
+  // Not part of "All": a person's visits show with the rest of what they did,
+  // from the People list.
+  { key: "screen",   label: "Screens" },
   { key: "product",  label: "Products" },
   { key: "user",     label: "Users" },
   { key: "settings", label: "Settings" },
+  { key: "network",  label: "Connection" },
   { key: "error",    label: "Errors" },
   { key: "data",     label: "Data Issues" },
 ];
@@ -168,6 +188,8 @@ const CATEGORY_COLORS: Record<string, string> = {
   plant:    "bg-teal-400/15 text-teal-300",
   product:  "bg-cyan-400/15 text-cyan-300",
   shopping: "bg-indigo-400/15 text-indigo-300",
+  screen:   "bg-white/10 text-mist/70",
+  network:  "bg-orange-400/15 text-orange-300",
   error:    "bg-rose-400/20 text-rose-300",
   data:     "bg-rose-400/15 text-rose-300",
 };
@@ -193,7 +215,14 @@ const ACTION_COLORS: Record<string, string> = {
   "Screen Crashed":         "text-rose-400",
   "Server Error":           "text-rose-400",
   "App Error":              "text-rose-300",
+  "Error Shown":            "text-rose-300",
+  "Server Sent a Web Page": "text-rose-400",
   "Offline Change Refused": "text-amber-400",
+  // Requests that never reached the server.
+  "No Internet":            "text-orange-300",
+  "Could Not Reach Server": "text-orange-400",
+  "Server Too Slow":        "text-amber-400",
+  "Opened Screen":          "text-mist/60",
   // Something a person tried that the server turned down, with the reason.
   "Order Failed":            "text-rose-400",
   "Order Change Refused":    "text-amber-400",
@@ -476,7 +505,24 @@ function InsightsPanel({
             Errors{data.errors.people ? `, ${plural(data.errors.people, "person", "people")}` : ""}
           </div>
         </div>
+        {data.connection && (
+          <div
+            className={cn(
+              "min-w-[110px] flex-1 rounded-xl px-4 py-3",
+              data.connection.count > 0 ? "bg-orange-400/10" : "bg-white/5"
+            )}
+          >
+            <div className={cn("flex items-center gap-2 text-xl font-bold tabular-nums", data.connection.count > 0 ? "text-orange-300" : "text-mist")}>
+              <WifiOff size={16} /> {data.connection.count}
+            </div>
+            <div className="text-xs text-mist/50">
+              Connection trouble{data.connection.people ? `, ${plural(data.connection.people, "person", "people")}` : ""}
+            </div>
+          </div>
+        )}
       </div>
+
+      {data.funnel && <Funnel steps={data.funnel} />}
 
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
         <InsightList
@@ -522,14 +568,92 @@ function InsightsPanel({
 
       {data.abandoned_carts && <AbandonedCarts carts={data.abandoned_carts} onPick={onPick} />}
 
-      {data.errors.top.length > 0 && (
-        <InsightList
-          title="Most common errors"
-          empty=""
-          rows={data.errors.top.map((x) => ({ label: x.error, value: `${x.count}×` }))}
-        />
-      )}
+      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        {data.errors.top.length > 0 && (
+          <InsightList
+            title="Most common errors"
+            empty=""
+            rows={data.errors.top.map((x) => ({ label: x.error, value: `${x.count}×` }))}
+          />
+        )}
+        {data.connection && data.connection.count > 0 && (
+          <InsightList
+            title="Connection trouble"
+            empty=""
+            rows={[
+              ...Object.entries(data.connection.by_action).map(([action, n]) => ({
+                label: action,
+                value: `${n}×`,
+                note: CONNECTION_MEANING[action],
+                quiet: true,
+              })),
+              ...data.connection.top_requests.map((x) => ({
+                label: x.request,
+                value: `${x.count}×`,
+                note: "failed most often",
+              })),
+            ]}
+          />
+        )}
+        {data.top_screens && (
+          <InsightList
+            title="Most opened screens and pages"
+            empty="No visits reported yet."
+            rows={data.top_screens.map((x) => ({
+              label: x.screen,
+              value: `${x.count}×`,
+              note: `by ${plural(x.people, "person", "people")}`,
+              quiet: true,
+            }))}
+          />
+        )}
+      </div>
     </Card>
+  );
+}
+
+/**
+ * How far signed-in customers got towards an order, app and website together.
+ * Each step is a share of those who opened the shop, so the step where the
+ * number drops is where people give up.
+ */
+function Funnel({ steps }: { steps: { step: string; people: number }[] }) {
+  const first = steps[0]?.people ?? 0;
+  const top = Math.max(1, ...steps.map((s) => s.people));
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-mist/50">How far customers got</h3>
+      {steps.every((s) => s.people === 0) ? (
+        <p className="text-xs italic text-mist/30">
+          No visits reported yet. They appear once customers use the latest app or the website.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {steps.map((s, i) => {
+            const share = i > 0 && first > 0 ? Math.round((s.people / first) * 100) : null;
+            return (
+              <li
+                key={s.step}
+                className="grid grid-cols-[10rem_1fr_auto] items-center gap-3 rounded px-1 text-sm hover:bg-white/5"
+                title={`${s.step}: ${plural(s.people, "person", "people")}${share !== null ? `, ${share}% of those who opened the shop` : ""}`}
+              >
+                <span className="truncate text-mist/80">{s.step}</span>
+                <span className="h-2 bg-wave/10">
+                  <span
+                    className="block h-full rounded-r bg-wave/70"
+                    style={{ width: `${(s.people / top) * 100}%` }}
+                  />
+                </span>
+                <span className="whitespace-nowrap tabular-nums">
+                  <span className="font-semibold text-mist">{s.people}</span>
+                  {share !== null && <span className="ml-1.5 text-xs text-mist/40">{share}%</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
