@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, StyleProp, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, space } from '../theme';
+import { reportShownError } from '../services/activityEvents';
 
 /**
  * Small pieces every screen shares, so a failed load, an empty list and a
@@ -41,21 +42,29 @@ interface ErrorStateProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const ErrorState: React.FC<ErrorStateProps> = ({ message, onRetry, title = 'Could not load this', style }) => (
-  <View style={[styles.stateBox, style]}>
-    <View style={[styles.stateIcon, { backgroundColor: colors.dangerBg }]}>
-      <Ionicons name="cloud-offline-outline" size={30} color={colors.danger} />
+export const ErrorState: React.FC<ErrorStateProps> = ({ message, onRetry, title = 'Could not load this', style }) => {
+  // Into the activity log with the real error text, not the friendly line, so
+  // the office sees what actually went wrong.
+  useEffect(() => {
+    reportShownError(title, message || 'No message', 'screen_error');
+  }, [title, message]);
+
+  return (
+    <View style={[styles.stateBox, style]}>
+      <View style={[styles.stateIcon, { backgroundColor: colors.dangerBg }]}>
+        <Ionicons name="cloud-offline-outline" size={30} color={colors.danger} />
+      </View>
+      <Text style={styles.stateTitle}>{title}</Text>
+      <Text style={styles.stateText}>{friendlyError(message)}</Text>
+      {onRetry ? (
+        <TouchableOpacity style={styles.retryBtn} onPress={onRetry} accessibilityLabel="Try again">
+          <Ionicons name="refresh" size={17} color={colors.white} />
+          <Text style={styles.retryText}>Try again</Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
-    <Text style={styles.stateTitle}>{title}</Text>
-    <Text style={styles.stateText}>{friendlyError(message)}</Text>
-    {onRetry ? (
-      <TouchableOpacity style={styles.retryBtn} onPress={onRetry} accessibilityLabel="Try again">
-        <Ionicons name="refresh" size={17} color={colors.white} />
-        <Text style={styles.retryText}>Try again</Text>
-      </TouchableOpacity>
-    ) : null}
-  </View>
-);
+  );
+};
 
 interface EmptyStateProps {
   icon?: keyof typeof Ionicons.glyphMap;

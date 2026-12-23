@@ -58,6 +58,8 @@ const CATEGORY_LOOK: Record<string, CategoryLook> = {
   product: { tone: 'primary', icon: 'pricetag-outline', fg: colors.primaryDark, bg: colors.primaryTint },
   shopping: { tone: 'info', icon: 'search-outline', fg: colors.info, bg: colors.infoBg },
   error: { tone: 'danger', icon: 'bug-outline', fg: colors.danger, bg: colors.dangerBg },
+  screen: { tone: 'neutral', icon: 'phone-portrait-outline', fg: colors.textSecondary, bg: colors.lineSoft },
+  network: { tone: 'warning', icon: 'cloud-offline-outline', fg: colors.warningText, bg: colors.warningBg },
 };
 
 const FALLBACK_LOOK: CategoryLook = {
@@ -107,7 +109,11 @@ const CATEGORIES: { label: string; value: string; icon: keyof typeof Ionicons.gl
   { label: 'Settings', value: 'settings', icon: 'settings-outline' },
   { label: 'Products', value: 'product', icon: 'pricetag-outline' },
   { label: 'Shopping', value: 'shopping', icon: 'search-outline' },
+  // Not part of "All": one person's visits are shown with the rest of what
+  // they did, from the People list.
+  { label: 'Screens', value: 'screen', icon: 'phone-portrait-outline' },
   { label: 'Errors', value: 'error', icon: 'bug-outline' },
+  { label: 'Connection', value: 'network', icon: 'cloud-offline-outline' },
   { label: 'Issues', value: 'data', icon: 'alert-circle-outline' },
 ];
 
@@ -602,7 +608,23 @@ interface Insights {
   };
   errors: { count: number; people: number; top: { error: string; count: number }[] };
   active_people: Record<string, number>;
+  /** How many customers reached each step towards an order. Older servers leave these out. */
+  funnel?: { step: string; people: number }[];
+  top_screens?: { screen: string; count: number; people: number }[];
+  connection?: {
+    count: number;
+    people: number;
+    by_action: Record<string, number>;
+    top_requests: { request: string; count: number }[];
+  };
 }
+
+/** What each kind of connection trouble means, for the insights sheet. */
+const CONNECTION_MEANING: Record<string, string> = {
+  'No Internet': 'spells without signal on the phone',
+  'Could Not Reach Server': 'the phone had signal, the server did not answer',
+  'Server Too Slow': 'the app gave up waiting for an answer',
+};
 
 interface InsightRow {
   label: string;
@@ -666,8 +688,10 @@ function InsightSection({
 }
 
 /**
- * What the log adds up to for the chosen dates: what people search for (and
- * do not find), what sells, what gets looked at, who was active, and errors.
+ * What the log adds up to for the chosen dates: how far customers get towards
+ * an order, what people search for (and do not find), what sells, what gets
+ * looked at, which screens are used, who was active, errors, and connection
+ * trouble.
  */
 function InsightsModal({
   visible,
@@ -740,6 +764,22 @@ function InsightsModal({
                     </View>
                   ))}
                 </View>
+                {data.funnel ? (
+                  <InsightSection
+                    title="How far customers got"
+                    icon="funnel-outline"
+                    empty="No visits reported yet. They appear once customers use the latest app or the website."
+                    rows={data.funnel.some((x) => x.people > 0) ? data.funnel.map((x, i) => {
+                      const first = data.funnel?.[0]?.people ?? 0;
+                      return {
+                        label: x.step,
+                        value: plural(x.people, 'person', 'people'),
+                        note: i > 0 && first > 0 ? `${Math.round((x.people / first) * 100)}% of those who opened the shop` : undefined,
+                        noteQuiet: true,
+                      };
+                    }) : []}
+                  />
+                ) : null}
                 <InsightSection
                   title="Most searched"
                   icon="search-outline"
@@ -800,12 +840,45 @@ function InsightsModal({
                     }))}
                   />
                 ) : null}
+                {data.top_screens ? (
+                  <InsightSection
+                    title="Most opened screens"
+                    icon="phone-portrait-outline"
+                    empty="No screen visits reported yet."
+                    rows={data.top_screens.map((x) => ({
+                      label: x.screen,
+                      value: `${x.count}×`,
+                      note: `by ${plural(x.people, 'person', 'people')}`,
+                      noteQuiet: true,
+                    }))}
+                  />
+                ) : null}
                 <InsightSection
                   title={`Errors: ${data.errors.count}${data.errors.people ? ` (${data.errors.people} ${data.errors.people === 1 ? 'person' : 'people'})` : ''}`}
                   icon="bug-outline"
                   empty="No errors. Nobody ran into a crash or a server error."
                   rows={data.errors.top.map((x) => ({ label: x.error, value: `${x.count}×` }))}
                 />
+                {data.connection ? (
+                  <InsightSection
+                    title={`Connection trouble: ${data.connection.count}${data.connection.people ? ` (${plural(data.connection.people, 'person', 'people')})` : ''}`}
+                    icon="cloud-offline-outline"
+                    empty="No connection trouble reported."
+                    rows={[
+                      ...Object.entries(data.connection.by_action).map(([action, n]) => ({
+                        label: action,
+                        value: `${n}×`,
+                        note: CONNECTION_MEANING[action],
+                        noteQuiet: true,
+                      })),
+                      ...data.connection.top_requests.map((x) => ({
+                        label: x.request,
+                        value: `${x.count}×`,
+                        note: 'failed most often',
+                      })),
+                    ]}
+                  />
+                ) : null}
               </>
             ) : null}
           </ScrollView>

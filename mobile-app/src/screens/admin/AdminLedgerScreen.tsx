@@ -1,7 +1,7 @@
 import { colors, radius, card, pagePadding } from '../../theme';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, Modal, RefreshControl,
+  ActivityIndicator, Alert, FlatList, Modal, RefreshControl, ScrollView,
   StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -10,11 +10,21 @@ import { LoadingScreen } from '../../components/LoadingScreen';
 import { KeyboardAwareScrollView, SheetScrollView } from '../../components/KeyboardAwareScrollView';
 import { EmptyState, ErrorState, StatusPill, friendlyError, Tone } from '../../components/ui';
 import {
-  adminService, LedgerEntry, LedgerStatement, Receivable,
+  adminService, LedgerEntry, LedgerStatement, Receivable, ReceivableList, ReceivableStatus,
+  StatementFilters,
 } from '../../services/adminService';
 import { onWriteSynced } from '../../offline/outbox';
-import { shareCustomerStatement, sharePaymentReceipt, printPaymentReceipt } from '../../services/documentService';
+import {
+  printCustomerStatement, printPaymentReceipt, shareCustomerStatement, sharePaymentReceipt,
+} from '../../services/documentService';
 import { useAuth } from '../../context/AuthContext';
+import { useBrand } from '../../context/BrandContext';
+import { CalendarModal } from '../../components/CalendarModal';
+import { isoDate } from '../../utils/dateRange';
+import {
+  countMoreFilters, EMPTY_MORE_FILTERS, ManualEntrySheet, MoreFilters, ReceivableFilterSheet,
+  VoidEntrySheet,
+} from './LedgerSheets';
 import {
   balanceReminderMessage, canWhatsApp, openWhatsApp, paymentReceivedMessage,
 } from '../../utils/whatsapp';
@@ -45,7 +55,12 @@ const balanceLook = (owed: number, words: { owes: string; credit: string }):
   return { label: 'Settled', tone: 'neutral', color: colors.textSecondary };
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const STATUS_CHIPS: { key: ReceivableStatus; label: string }[] = [
+  { key: 'owing', label: 'Owing' },
+  { key: 'credit', label: 'In credit' },
+  { key: 'settled', label: 'Settled' },
+  { key: 'all', label: 'Everyone' },
+];
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
@@ -64,14 +79,28 @@ const styles = StyleSheet.create({
   tabText: { fontSize: 14, fontWeight: '800', color: colors.ink },
   tabTextActive: { color: colors.white },
 
-  searchBar: { paddingHorizontal: pagePadding, paddingTop: 10 },
+  searchBar: { paddingHorizontal: pagePadding, paddingTop: 10, gap: 8, flexShrink: 0 },
   searchBox: {
     flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, paddingHorizontal: 14,
     backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line,
   },
   searchInput: { flex: 1, fontSize: 14, color: colors.ink },
   clearBtn: { padding: 4 },
-  filterRow: { flexDirection: 'row', gap: 8, paddingHorizontal: pagePadding, paddingTop: 10, paddingBottom: 12 },
+  filterRowWrap: {
+    flexDirection: 'row', alignItems: 'center', flexShrink: 0,
+    paddingRight: pagePadding, paddingTop: 10, paddingBottom: 12,
+  },
+  filterScroll: { flexGrow: 0, flexShrink: 0 },
+  filterRow: { flexDirection: 'row', gap: 8, paddingLeft: pagePadding, paddingRight: 8 },
+  moreBtn: {
+    height: 40, minWidth: 44, paddingHorizontal: 10, borderRadius: radius.pill,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+    borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface,
+  },
+  moreBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  moreBadge: { fontSize: 13, fontWeight: '800', color: colors.white },
+  placeRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  clearAllBtn: { alignSelf: 'center', padding: 12 },
   filterChip: {
     height: 40, paddingHorizontal: 18, borderRadius: radius.pill, justifyContent: 'center',
     borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface,
@@ -109,6 +138,29 @@ const styles = StyleSheet.create({
   headerCard: { ...card, padding: 16, gap: 4, marginBottom: 12 },
   headerName: { fontSize: 20, fontWeight: '800', color: colors.ink },
   headerMeta: { fontSize: 14, color: colors.textSecondary },
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  pillBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 12,
+    borderRadius: radius.pill, backgroundColor: colors.primaryTint,
+  },
+  pillBtnText: { fontSize: 13, fontWeight: '800', color: colors.ink },
+  stmtFilters: { ...card, padding: 12, marginBottom: 14, gap: 8 },
+  stmtFilterHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
+  stmtFilterTitle: { fontSize: 14, fontWeight: '800', color: colors.ink },
+  stmtChipRow: { flexDirection: 'row', gap: 6, paddingHorizontal: 2 },
+  smallChip: {
+    height: 34, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center',
+    borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface,
+  },
+  smallChipText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dateBtn: {
+    flex: 1, height: 40, borderRadius: radius.md, paddingHorizontal: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceTint,
+  },
+  dateBtnText: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  periodLine: { fontSize: 12, color: colors.textSecondary, paddingHorizontal: 4 },
   summaryRow: { flexDirection: 'row', gap: 12, marginBottom: 16 },
   summaryCard: { ...card, flex: 1, padding: 16, gap: 6 },
   summaryValue: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
@@ -353,22 +405,57 @@ function RecordPaymentSheet({
 
 function ReceivablesTab({ onOpen }: { onOpen: (r: Receivable) => void }) {
   const [rows, setRows] = useState<Receivable[]>([]);
+  const [summary, setSummary] = useState<ReceivableList['summary'] | null>(null);
+  const [count, setCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
-  const [onlyOwing, setOnlyOwing] = useState(true);
+  const [customer, setCustomer] = useState('');
+  const [address, setAddress] = useState('');
+  const [status, setStatus] = useState<ReceivableStatus>('owing');
+  const [more, setMore] = useState<MoreFilters>(EMPTY_MORE_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [areas, setAreas] = useState<string[]>([]);
+  // Typed searches wait for a pause in typing; chips apply at once.
+  const [typed, setTyped] = useState({ customer: '', address: '' });
   // A slow answer to an old search must not overwrite the current list.
   const requestId = useRef(0);
+
+  useEffect(() => {
+    adminService.getAreas()
+      .then(list => setAreas(list.filter(a => a.is_active).map(a => a.name)))
+      .catch(() => setAreas([]));
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = { customer: customer.trim(), address: address.trim() };
+      setTyped(prev => (prev.customer === next.customer && prev.address === next.address ? prev : next));
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [customer, address]);
 
   const load = useCallback(async (isRefresh = false) => {
     const id = ++requestId.current;
     if (!isRefresh) setLoading(true);
     setError(null);
     try {
-      const data = await adminService.getReceivables({ search, only_owing: onlyOwing, limit: 500 });
+      const data = await adminService.getReceivables({
+        customer: typed.customer || undefined,
+        address: typed.address || undefined,
+        status,
+        area: more.area || undefined,
+        min_balance: more.minBalance || undefined,
+        max_balance: more.maxBalance || undefined,
+        bottles: more.bottles || undefined,
+        no_payment_days: more.noPaymentDays ?? undefined,
+        sort: more.sort,
+        limit: 500,
+      });
       if (id !== requestId.current) return;
       setRows(data.results || []);
+      setSummary(data.summary ?? null);
+      setCount(data.count ?? (data.results || []).length);
     } catch (e: any) {
       if (id !== requestId.current) return;
       // Whatever is on screen stays; the reason shows above it.
@@ -376,18 +463,26 @@ function ReceivablesTab({ onOpen }: { onOpen: (r: Receivable) => void }) {
     } finally {
       if (id === requestId.current) { setLoading(false); setRefreshing(false); }
     }
-  }, [search, onlyOwing]);
+  }, [typed, status, more]);
 
-  useEffect(() => {
-    const timer = setTimeout(() => load(), search ? 350 : 0);
-    return () => clearTimeout(timer);
-  }, [load, search]);
+  useEffect(() => { load(); }, [load]);
 
-  const totalOwed = rows.reduce((sum, r) => sum + Math.max(Number(r.balance), 0), 0);
+  const totalOwed = summary
+    ? Number(summary.total_owed)
+    : rows.reduce((sum, r) => sum + Math.max(Number(r.balance), 0), 0);
+  const totalCredit = summary ? Number(summary.total_credit) : 0;
+  const moreCount = countMoreFilters(more);
+  const narrowed = !!(typed.customer || typed.address) || moreCount > 0 || status !== 'owing';
+
+  const clearAll = () => {
+    setCustomer(''); setAddress(''); setStatus('owing'); setMore(EMPTY_MORE_FILTERS);
+  };
 
   const renderRow = ({ item }: { item: Receivable }) => {
     const balance = Number(item.balance);
     const look = balanceLook(balance, { owes: 'Owes', credit: 'In credit' });
+    const place = [item.address, item.area && !(item.address || '').includes(item.area) ? item.area : '']
+      .filter(Boolean).join(' · ');
     return (
       <TouchableOpacity style={styles.row} onPress={() => onOpen(item)} activeOpacity={0.85}>
         <View style={styles.rowTop}>
@@ -401,6 +496,12 @@ function ReceivablesTab({ onOpen }: { onOpen: (r: Receivable) => void }) {
             <Text style={styles.sub} numberOfLines={1}>
               {item.customer_code ? `#${item.customer_code} · ` : ''}{item.phone || 'No phone'}
             </Text>
+            {!!place && (
+              <View style={styles.placeRow}>
+                <Ionicons name="location-outline" size={13} color={colors.muted} />
+                <Text style={styles.subMuted} numberOfLines={1}>{place}</Text>
+              </View>
+            )}
             {item.bottles_held !== 0 && (
               <Text style={styles.subMuted}>{item.bottles_held} bottle(s) held</Text>
             )}
@@ -408,7 +509,12 @@ function ReceivablesTab({ onOpen }: { onOpen: (r: Receivable) => void }) {
           <Ionicons name="chevron-forward" size={18} color={colors.muted} />
         </View>
         <View style={styles.rowFooter}>
-          <StatusPill label={look.label} tone={look.tone} />
+          <View style={{ gap: 4 }}>
+            <StatusPill label={look.label} tone={look.tone} />
+            <Text style={styles.subMuted}>
+              {item.last_payment_date ? `Last paid ${item.last_payment_date}` : 'Never paid'}
+            </Text>
+          </View>
           <Text style={[styles.amountLg, { color: look.color }]}>
             <Text style={styles.amountUnit}>PKR </Text>{num(balance)}
           </Text>
@@ -417,47 +523,68 @@ function ReceivablesTab({ onOpen }: { onOpen: (r: Receivable) => void }) {
     );
   };
 
+  const searchBox = (
+    icon: keyof typeof Ionicons.glyphMap, value: string, onChange: (v: string) => void,
+    placeholder: string, label: string,
+  ) => (
+    <View style={styles.searchBox}>
+      <Ionicons name={icon} size={18} color={colors.muted} />
+      <TextInput
+        style={styles.searchInput}
+        placeholder={placeholder}
+        placeholderTextColor={colors.muted}
+        value={value}
+        onChangeText={onChange}
+        accessibilityLabel={label}
+      />
+      {value.length > 0 && (
+        <TouchableOpacity
+          onPress={() => onChange('')}
+          style={styles.clearBtn}
+          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          accessibilityLabel={`Clear ${label.toLowerCase()}`}
+        >
+          <Ionicons name="close-circle" size={18} color={colors.muted} />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.searchBar}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={18} color={colors.muted} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search name, code, phone…"
-            placeholderTextColor={colors.muted}
-            value={search}
-            onChangeText={setSearch}
-          />
-          {search.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setSearch('')}
-              style={styles.clearBtn}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-              accessibilityLabel="Clear search"
-            >
-              <Ionicons name="close-circle" size={18} color={colors.muted} />
-            </TouchableOpacity>
-          )}
-        </View>
+        {searchBox('search', customer, setCustomer, 'Customer: name, code, phone…', 'Customer search')}
+        {searchBox('location-outline', address, setAddress, 'Address: house, block, street, area…', 'Address search')}
       </View>
 
-      <View style={styles.filterRow}>
-        <TouchableOpacity
-          style={[styles.filterChip, onlyOwing && styles.filterChipActive]}
-          onPress={() => setOnlyOwing(true)}
+      {/* flexShrink 0: the list below is taller than the screen and would
+          otherwise squash this row. */}
+      <View style={styles.filterRowWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
+          contentContainerStyle={styles.filterRow}
         >
-          <Text style={[styles.filterChipText, onlyOwing && styles.filterChipTextActive]}>
-            Owing
-          </Text>
-        </TouchableOpacity>
+          {STATUS_CHIPS.map(c => (
+            <TouchableOpacity
+              key={c.key}
+              style={[styles.filterChip, status === c.key && styles.filterChipActive]}
+              onPress={() => setStatus(c.key)}
+            >
+              <Text style={[styles.filterChipText, status === c.key && styles.filterChipTextActive]}>
+                {c.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
         <TouchableOpacity
-          style={[styles.filterChip, !onlyOwing && styles.filterChipActive]}
-          onPress={() => setOnlyOwing(false)}
+          style={[styles.moreBtn, moreCount > 0 && styles.moreBtnActive]}
+          onPress={() => setFiltersOpen(true)}
+          accessibilityLabel={`More filters${moreCount ? `, ${moreCount} on` : ''}`}
         >
-          <Text style={[styles.filterChipText, !onlyOwing && styles.filterChipTextActive]}>
-            Everyone
-          </Text>
+          <Ionicons name="options-outline" size={18} color={moreCount > 0 ? colors.white : colors.ink} />
+          {moreCount > 0 && <Text style={styles.moreBadge}>{moreCount}</Text>}
         </TouchableOpacity>
       </View>
 
@@ -471,6 +598,7 @@ function ReceivablesTab({ onOpen }: { onOpen: (r: Receivable) => void }) {
             <InlineError title="Could not refresh balances" message={error} onRetry={() => load(true)} />
           ) : null}
           <FlatList
+            style={{ flex: 1 }}
             data={rows}
             keyExtractor={r => String(r.id)}
             renderItem={renderRow}
@@ -485,59 +613,194 @@ function ReceivablesTab({ onOpen }: { onOpen: (r: Receivable) => void }) {
             ListHeaderComponent={
               rows.length > 0 ? (
                 <View style={styles.totalCard}>
-                  <View>
+                  <View style={{ flex: 1 }}>
                     <Text style={styles.totalLabel}>Total outstanding</Text>
                     <Text style={[styles.amountXl, { color: totalOwed > 0 ? colors.danger : colors.textSecondary }]}>
                       <Text style={styles.amountUnit}>PKR </Text>{num(totalOwed)}
                     </Text>
+                    {totalCredit > 0 && (
+                      <Text style={[styles.subMuted, { color: colors.success, fontWeight: '700' }]}>
+                        PKR {num(totalCredit)} in credit
+                      </Text>
+                    )}
                   </View>
-                  <Text style={styles.totalCount}>{rows.length} customer(s)</Text>
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    <Text style={styles.totalCount}>{count} customer(s)</Text>
+                    {narrowed && (
+                      <TouchableOpacity onPress={clearAll} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Text style={styles.linkText}>Clear filters</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
               ) : null
             }
             ListEmptyComponent={
-              <EmptyState
-                icon={onlyOwing ? 'checkmark-done-outline' : 'wallet-outline'}
-                title={onlyOwing ? 'Nobody owes anything' : 'No customers found'}
-                text={onlyOwing
-                  ? 'Customers with an unpaid balance will appear here.'
-                  : 'Try a different name, code or phone number.'}
-              />
+              <View>
+                <EmptyState
+                  icon={narrowed ? 'funnel-outline' : 'checkmark-done-outline'}
+                  title={narrowed ? 'No customers match' : 'Nobody owes anything'}
+                  text={narrowed
+                    ? 'Try a different name or address, or clear a filter.'
+                    : 'Customers with an unpaid balance will appear here.'}
+                />
+                {narrowed && (
+                  <TouchableOpacity style={styles.clearAllBtn} onPress={clearAll}>
+                    <Text style={styles.linkText}>Clear all filters</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             }
             contentContainerStyle={styles.list}
             keyboardShouldPersistTaps="handled"
           />
         </>
       )}
+
+      <ReceivableFilterSheet
+        visible={filtersOpen}
+        value={more}
+        areas={areas}
+        onApply={setMore}
+        onClose={() => setFiltersOpen(false)}
+      />
     </View>
   );
 }
 
 // ─── Statement tab ────────────────────────────────────────────────────────────
 
+type PeriodKey = 'all' | 'month' | 'last_month' | '3_months' | 'year' | 'custom';
+
+const PERIODS: { key: PeriodKey; label: string }[] = [
+  { key: 'all', label: 'All time' },
+  { key: 'month', label: 'This month' },
+  { key: 'last_month', label: 'Last month' },
+  { key: '3_months', label: '3 months' },
+  { key: 'year', label: 'This year' },
+  { key: 'custom', label: 'Custom' },
+];
+
+/** A preset period as the dates the server filters by. Local dates, not UTC. */
+function periodDates(key: PeriodKey): { start?: string; end?: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  switch (key) {
+    case 'month': return { start: isoDate(new Date(y, m, 1)), end: isoDate(now) };
+    case 'last_month': return { start: isoDate(new Date(y, m - 1, 1)), end: isoDate(new Date(y, m, 0)) };
+    case '3_months': return { start: isoDate(new Date(y, m - 2, 1)), end: isoDate(now) };
+    case 'year': return { start: isoDate(new Date(y, 0, 1)), end: isoDate(now) };
+    default: return {};
+  }
+}
+
+const KIND_CHIPS: { key: '' | 'charges' | 'payments'; label: string }[] = [
+  { key: '', label: 'Everything' },
+  { key: 'charges', label: 'Charges' },
+  { key: 'payments', label: 'Payments' },
+];
+
+const SOURCE_CHIPS: { key: '' | 'shop' | 'plant' | 'manual'; label: string }[] = [
+  { key: '', label: 'All sources' },
+  { key: 'shop', label: 'Shop orders' },
+  { key: 'plant', label: 'Plant deliveries' },
+  { key: 'manual', label: 'Manual' },
+];
+
+function ChipRow<T extends string>({
+  options, value, onChange,
+}: { options: { key: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.filterScroll}
+      contentContainerStyle={styles.stmtChipRow}
+    >
+      {options.map(o => (
+        <TouchableOpacity
+          key={o.key || 'any'}
+          style={[styles.smallChip, value === o.key && styles.filterChipActive]}
+          onPress={() => onChange(o.key)}
+        >
+          <Text style={[styles.smallChipText, value === o.key && styles.filterChipTextActive]}>{o.label}</Text>
+        </TouchableOpacity>
+      ))}
+    </ScrollView>
+  );
+}
+
 function StatementTab({
-  customerId, customerName, onPay,
+  customerId, customerName, reloadSignal, onPay, onAdjust, onVoid,
 }: {
   customerId: number;
   customerName: string;
+  /** Bumped after a payment, adjustment or void; refreshes without losing filters. */
+  reloadSignal: number;
   onPay: (c: { id: number; name: string; phone?: string | null }) => void;
+  onAdjust: (c: { id: number; name: string }) => void;
+  onVoid: (entry: LedgerEntry) => void;
 }) {
   const { user } = useAuth();
+  const { name: businessName } = useBrand();
   const [data, setData] = useState<LedgerStatement | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [filtering, setFiltering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [printing, setPrinting] = useState(false);
 
-  const load = useCallback(async (isRefresh = false) => {
-    if (!isRefresh) setLoading(true);
+  const [period, setPeriod] = useState<PeriodKey>('all');
+  const [customStart, setCustomStart] = useState('');
+  const [customEnd, setCustomEnd] = useState('');
+  const [calendarFor, setCalendarFor] = useState<'start' | 'end' | null>(null);
+  const [kind, setKind] = useState<'' | 'charges' | 'payments'>('');
+  const [source, setSource] = useState<'' | 'shop' | 'plant' | 'manual'>('');
+
+  const range = period === 'custom'
+    ? { start: customStart || undefined, end: customEnd || undefined }
+    : periodDates(period);
+  const filters: StatementFilters = {
+    ...range,
+    kind: kind || undefined,
+    source: source || undefined,
+  };
+  const filterKey = JSON.stringify(filters);
+  const filtered = filterKey !== '{}';
+
+  // A slow answer for an old filter must not replace the current one.
+  const requestId = useRef(0);
+  const load = useCallback(async (mode: 'first' | 'refresh' | 'filter' = 'first') => {
+    const id = ++requestId.current;
+    if (mode === 'first') setLoading(true);
+    if (mode === 'filter') setFiltering(true);
     setError(null);
-    try { setData(await adminService.getStatement(customerId)); }
-    catch (e: any) { setError(e?.message || 'Could not load the statement.'); }
-    finally { setLoading(false); setRefreshing(false); }
-  }, [customerId]);
+    try {
+      const next = await adminService.getStatement(customerId, JSON.parse(filterKey));
+      if (id === requestId.current) setData(next);
+    } catch (e: any) {
+      if (id === requestId.current) setError(e?.message || 'Could not load the statement.');
+    } finally {
+      if (id === requestId.current) { setLoading(false); setRefreshing(false); setFiltering(false); }
+    }
+  }, [customerId, filterKey]);
 
-  useEffect(() => { load(); }, [load]);
+  // First load shows the full-screen spinner; a filter change keeps the
+  // statement on screen and swaps it when the answer arrives.
+  const firstLoad = useRef(true);
+  useEffect(() => {
+    load(firstLoad.current ? 'first' : 'filter');
+    firstLoad.current = false;
+  }, [load]);
+
+  const lastSignal = useRef(reloadSignal);
+  useEffect(() => {
+    if (lastSignal.current === reloadSignal) return;
+    lastSignal.current = reloadSignal;
+    load('refresh');
+  }, [reloadSignal, load]);
 
   if (loading) return <LoadingScreen message="Loading statement…" />;
   if (!data) {
@@ -554,11 +817,21 @@ function StatementTab({
     (!!user?.is_staff && user?.user_type !== 'staff' && user?.user_type !== 'delivery_boy');
   const canPrintReceipt = isFullAdmin || !!user?.can_print_receipt;
   const canShareReceipt = isFullAdmin || !!user?.can_share_receipt;
+  const periodLabel = range.start || range.end
+    ? `${range.start || 'Beginning'} → ${range.end || 'today'}`
+    : 'All time';
+
+  const sendReminder = () => openWhatsApp(customer.phone, balanceReminderMessage({
+    businessName,
+    customerName,
+    balance,
+    bottlesHeld: data.closing_stock,
+  }));
 
   const renderEntry = ({ item }: { item: LedgerEntry }) => {
     const isCredit = Number(item.amount) > 0;
     return (
-      <View style={styles.entryCard}>
+      <View style={[styles.entryCard, item.is_reversed && { opacity: 0.6 }]}>
         <View style={styles.entryTop}>
           <View style={{ flex: 1 }}>
             <Text style={styles.entryDate}>{item.entry_date}</Text>
@@ -590,28 +863,37 @@ function StatementTab({
           {item.is_reversed && (
             <StatusPill label="VOIDED" tone="danger" />
           )}
+          {item.is_reversal && (
+            <StatusPill label="REVERSAL" tone="warning" />
+          )}
           <View style={{ flex: 1 }} />
-          {!!item.receipt_number && !item.is_reversed && (canPrintReceipt || canShareReceipt) && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              {canPrintReceipt && (
-                <TouchableOpacity
-                  style={styles.linkBtn}
-                  onPress={() => printPaymentReceipt(item.id, item.receipt_number)}
-                >
-                  <Ionicons name="print-outline" size={16} color={colors.primary} />
-                  <Text style={styles.linkText}>Print</Text>
-                </TouchableOpacity>
-              )}
-              {canShareReceipt && (
-                <TouchableOpacity
-                  style={styles.linkBtn}
-                  onPress={() => sharePaymentReceipt(item.id, item.receipt_number)}
-                >
-                  <Ionicons name="share-outline" size={16} color={colors.primary} />
-                  <Text style={styles.linkText}>Receipt</Text>
-                </TouchableOpacity>
-              )}
-            </View>
+          {!!item.receipt_number && !item.is_reversed && canPrintReceipt && (
+            <TouchableOpacity
+              style={styles.linkBtn}
+              onPress={() => printPaymentReceipt(item.id, item.receipt_number)}
+            >
+              <Ionicons name="print-outline" size={16} color={colors.primary} />
+              <Text style={styles.linkText}>Print</Text>
+            </TouchableOpacity>
+          )}
+          {!!item.receipt_number && !item.is_reversed && canShareReceipt && (
+            <TouchableOpacity
+              style={styles.linkBtn}
+              onPress={() => sharePaymentReceipt(item.id, item.receipt_number)}
+            >
+              <Ionicons name="share-outline" size={16} color={colors.primary} />
+              <Text style={styles.linkText}>Receipt</Text>
+            </TouchableOpacity>
+          )}
+          {item.can_void && (
+            <TouchableOpacity
+              style={styles.linkBtn}
+              onPress={() => onVoid(item)}
+              accessibilityLabel={`Void ${item.document_label}`}
+            >
+              <Ionicons name="ban-outline" size={16} color={colors.danger} />
+              <Text style={[styles.linkText, { color: colors.danger }]}>Void</Text>
+            </TouchableOpacity>
           )}
         </View>
       </View>
@@ -623,17 +905,18 @@ function StatementTab({
       {/* A failed refresh keeps the statement on screen and says why. */}
       {error ? (
         <View style={{ paddingTop: 12 }}>
-          <InlineError title="Could not refresh the statement" message={error} onRetry={() => load(true)} />
+          <InlineError title="Could not refresh the statement" message={error} onRetry={() => load('refresh')} />
         </View>
       ) : null}
       <FlatList
+        style={{ flex: 1 }}
         data={data.results}
         keyExtractor={e => String(e.id)}
         renderItem={renderEntry}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => { setRefreshing(true); load(true); }}
+            onRefresh={() => { setRefreshing(true); load('refresh'); }}
             colors={[colors.primary]}
             tintColor={colors.primary}
           />
@@ -649,6 +932,30 @@ function StatementTab({
               {!!data.customer.address && (
                 <Text style={styles.headerMeta}>{data.customer.address}</Text>
               )}
+              <View style={styles.headerActions}>
+                <TouchableOpacity style={styles.pillBtn} onPress={() => onAdjust(customer)}>
+                  <Ionicons name="create-outline" size={16} color={colors.primary} />
+                  <Text style={styles.pillBtnText}>Adjust balance</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.pillBtn, printing && { opacity: 0.6 }]}
+                  disabled={printing}
+                  onPress={async () => {
+                    setPrinting(true);
+                    await printCustomerStatement(customerId, customerName, filters);
+                    setPrinting(false);
+                  }}
+                >
+                  <Ionicons name="print-outline" size={16} color={colors.primary} />
+                  <Text style={styles.pillBtnText}>Print</Text>
+                </TouchableOpacity>
+                {canWhatsApp(customer.phone) && (
+                  <TouchableOpacity style={styles.pillBtn} onPress={sendReminder}>
+                    <Ionicons name="logo-whatsapp" size={16} color={colors.success} />
+                    <Text style={styles.pillBtnText}>Reminder</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
             <View style={styles.summaryRow}>
               <View style={styles.summaryCard}>
@@ -664,13 +971,53 @@ function StatementTab({
                 <StatusPill label="With customer" tone="primary" icon="water-outline" />
               </View>
             </View>
+
+            {/* Filters */}
+            <View style={styles.stmtFilters}>
+              <View style={styles.stmtFilterHead}>
+                <Text style={styles.stmtFilterTitle}>Show</Text>
+                {filtering && <ActivityIndicator size="small" color={colors.primary} />}
+                <View style={{ flex: 1 }} />
+                {filtered && (
+                  <TouchableOpacity
+                    onPress={() => { setPeriod('all'); setCustomStart(''); setCustomEnd(''); setKind(''); setSource(''); }}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.linkText}>Clear</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+              <ChipRow options={PERIODS} value={period} onChange={setPeriod} />
+              {period === 'custom' && (
+                <View style={styles.dateRow}>
+                  <TouchableOpacity style={styles.dateBtn} onPress={() => setCalendarFor('start')}>
+                    <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+                    <Text style={styles.dateBtnText}>{customStart || 'From'}</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.subMuted}>→</Text>
+                  <TouchableOpacity style={styles.dateBtn} onPress={() => setCalendarFor('end')}>
+                    <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+                    <Text style={styles.dateBtnText}>{customEnd || 'To'}</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              <ChipRow options={KIND_CHIPS} value={kind} onChange={setKind} />
+              <ChipRow options={SOURCE_CHIPS} value={source} onChange={setSource} />
+              {filtered && (
+                <Text style={styles.periodLine}>
+                  {periodLabel} · charged {fmt(data.totals.debit)} · received {fmt(data.totals.credit)}
+                </Text>
+              )}
+            </View>
           </View>
         }
         ListEmptyComponent={
           <EmptyState
             icon="document-text-outline"
-            title="No ledger entries yet"
-            text="Orders, payments and bottle returns for this customer will be listed here."
+            title={filtered ? 'Nothing in this view' : 'No ledger entries yet'}
+            text={filtered
+              ? 'Try a wider period or clear the filters.'
+              : 'Orders, payments and bottle returns for this customer will be listed here.'}
           />
         }
         contentContainerStyle={styles.list}
@@ -686,7 +1033,7 @@ function StatementTab({
           disabled={sharing}
           onPress={async () => {
             setSharing(true);
-            await shareCustomerStatement(customerId, customerName);
+            await shareCustomerStatement(customerId, customerName, filters);
             setSharing(false);
           }}
         >
@@ -696,6 +1043,19 @@ function StatementTab({
                 <Text style={styles.shareText}>Send Statement</Text></>}
         </TouchableOpacity>
       </View>
+
+      <CalendarModal
+        visible={calendarFor !== null}
+        onClose={() => setCalendarFor(null)}
+        title={calendarFor === 'start' ? 'Statement from' : 'Statement to'}
+        selectedDate={(calendarFor === 'start' ? customStart : customEnd) || undefined}
+        minDate={calendarFor === 'end' && customStart ? customStart : undefined}
+        maxDate={calendarFor === 'start' && customEnd ? customEnd : undefined}
+        onSelectDate={(d) => {
+          if (calendarFor === 'start') setCustomStart(d); else setCustomEnd(d);
+          setCalendarFor(null);
+        }}
+      />
     </View>
   );
 }
@@ -713,6 +1073,8 @@ export const AdminLedgerScreen: React.FC = () => {
       : null,
   );
   const [payFor, setPayFor] = useState<{ id: number; name: string; phone?: string | null } | null>(null);
+  const [adjustFor, setAdjustFor] = useState<{ id: number; name: string } | null>(null);
+  const [voiding, setVoiding] = useState<LedgerEntry | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   // A payment saved offline shows in the statement once the server records it.
   useEffect(() => onWriteSynced((item) => {
@@ -758,12 +1120,27 @@ export const AdminLedgerScreen: React.FC = () => {
         <ReceivablesTab onOpen={openCustomer} />
       ) : (
         <StatementTab
-          key={`${selected.id}-${reloadKey}`}
+          key={selected.id}
           customerId={selected.id}
           customerName={selected.name}
+          reloadSignal={reloadKey}
           onPay={setPayFor}
+          onAdjust={setAdjustFor}
+          onVoid={setVoiding}
         />
       )}
+
+      <ManualEntrySheet
+        visible={!!adjustFor}
+        customer={adjustFor}
+        onClose={() => setAdjustFor(null)}
+        onPosted={() => setReloadKey(k => k + 1)}
+      />
+      <VoidEntrySheet
+        entry={voiding}
+        onClose={() => setVoiding(null)}
+        onVoided={() => setReloadKey(k => k + 1)}
+      />
 
       <RecordPaymentSheet
         visible={!!payFor}

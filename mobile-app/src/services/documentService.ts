@@ -65,15 +65,20 @@ export async function downloadAndShare(
   }
 }
 
-/** Statement PDF for one customer, optionally limited to a date range. */
-export function shareCustomerStatement(
-  userId: number,
-  customerName: string,
-  range?: { start?: string; end?: string },
-): Promise<boolean> {
+/** What part of a statement to put in the PDF. Matches the on-screen filters. */
+export type StatementPdfFilters = {
+  start?: string;
+  end?: string;
+  source?: string;
+  kind?: string;
+};
+
+function statementPdf(userId: number, customerName: string, filters?: StatementPdfFilters) {
   const params = new URLSearchParams();
-  if (range?.start) params.set('start', range.start);
-  if (range?.end) params.set('end', range.end);
+  if (filters?.start) params.set('start', filters.start);
+  if (filters?.end) params.set('end', filters.end);
+  if (filters?.source) params.set('source', filters.source);
+  if (filters?.kind) params.set('kind', filters.kind);
   const query = params.toString();
   const safeName = customerName
     .replace(/[^a-zA-Z0-9]+/g, '-')
@@ -81,13 +86,34 @@ export function shareCustomerStatement(
     .slice(0, 40) || 'customer';
   // Dated, because the recipient keeps the file: two statements for the same
   // customer must not collide in a WhatsApp thread or a downloads folder.
-  const asOf = range?.end || new Date().toISOString().slice(0, 10);
+  const asOf = filters?.end || new Date().toISOString().slice(0, 10);
+  return {
+    path: `/ledger/customers/${userId}/statement.pdf${query ? `?${query}` : ''}`,
+    name: `statement-${safeName}-${asOf}`,
+  };
+}
 
-  return downloadAndShare(
-    `/ledger/customers/${userId}/statement.pdf${query ? `?${query}` : ''}`,
-    `statement-${safeName}-${asOf}.pdf`,
-    `Statement — ${customerName}`,
-  );
+/** Statement PDF for one customer, sent through the share sheet (WhatsApp etc.). */
+export function shareCustomerStatement(
+  userId: number,
+  customerName: string,
+  filters?: StatementPdfFilters,
+): Promise<boolean> {
+  const { path, name } = statementPdf(userId, customerName, filters);
+  return downloadAndShare(path, `${name}.pdf`, `Statement — ${customerName}`);
+}
+
+/**
+ * The same PDF opened for printing. The OS sheet offers Print (and a printer
+ * app or "Save as PDF"), so this is the share sheet under a print title.
+ */
+export function printCustomerStatement(
+  userId: number,
+  customerName: string,
+  filters?: StatementPdfFilters,
+): Promise<boolean> {
+  const { path, name } = statementPdf(userId, customerName, filters);
+  return downloadAndShare(path, `${name}-print.pdf`, `Print statement — ${customerName}`);
 }
 
 /** Receipt PDF for one payment entry. */

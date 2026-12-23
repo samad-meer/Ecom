@@ -822,25 +822,30 @@ export const adminService = {
   // customer owes money. That is the opposite of the stored account_balance,
   // and matches the printed statement.
 
-  /** The server returns 100 rows unless asked for more (500 at most), most owing first. */
-  getReceivables(params: { search?: string; only_owing?: boolean; limit?: number } = {}):
-    Promise<{ count: number; results: Receivable[] }> {
+  /**
+   * The server returns 100 rows unless asked for more (500 at most), most owing
+   * first. Every filter is optional and they combine; `summary` totals every
+   * match, not just the rows returned.
+   */
+  getReceivables(params: ReceivableFilters & { limit?: number } = {}): Promise<ReceivableList> {
     const qs = new URLSearchParams();
-    if (params.search) qs.set('search', params.search);
-    if (params.only_owing) qs.set('only_owing', 'true');
-    if (params.limit != null) qs.set('limit', String(params.limit));
+    for (const [key, value] of Object.entries(params)) {
+      if (value === undefined || value === null || value === '' || value === false) continue;
+      qs.set(key, String(value).trim());
+    }
     const query = qs.toString();
     return adminFetch(`/ledger/customers/${query ? `?${query}` : ''}`);
   },
 
   getStatement(
     userId: number,
-    params: { start?: string; end?: string; source?: string } = {},
+    params: StatementFilters = {},
   ): Promise<LedgerStatement> {
     const qs = new URLSearchParams();
     if (params.start) qs.set('start', params.start);
     if (params.end) qs.set('end', params.end);
     if (params.source) qs.set('source', params.source);
+    if (params.kind) qs.set('kind', params.kind);
     const query = qs.toString();
     return adminFetch(`/ledger/customers/${userId}/statement/${query ? `?${query}` : ''}`);
   },
@@ -921,6 +926,18 @@ export const adminService = {
 
   deleteDeliveryStatusOption(id: number): Promise<void> {
     return adminFetch(`/orders/admin/delivery-statuses/${id}/`, { method: 'DELETE' });
+  },
+
+  /**
+   * Opening balance, adjustment or refund. `amount` is signed the way the
+   * ledger stores it: negative means the customer owes more, positive less.
+   * Needs a connection — a correction should be seen to land, not queued.
+   */
+  postLedgerEntry(data: ManualEntryInput): Promise<LedgerEntry> {
+    return adminFetch('/ledger/entries/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
   },
 
   voidLedgerEntry(entryId: number, reason: string): Promise<LedgerEntry> {
@@ -1078,10 +1095,65 @@ export interface Receivable {
   customer_code: string | null;
   phone: string | null;
   address: string | null;
+  /** Area on the customer's profile; may be blank. */
+  area?: string | null;
   balance: string;
   bottles_held: number;
   last_entry_date: string | null;
   last_payment_date: string | null;
+}
+
+export type ReceivableStatus = 'owing' | 'credit' | 'settled' | 'all';
+export type ReceivableSort =
+  | 'balance_desc' | 'balance_asc' | 'name' | 'last_payment' | 'bottles_desc' | 'code';
+
+export interface ReceivableFilters {
+  /** Name, username, phone or account code. */
+  customer?: string;
+  /** House, block, area or full address — saved addresses included. */
+  address?: string;
+  /** Older servers only understand these two. */
+  search?: string;
+  only_owing?: boolean;
+  /** One area, matched exactly. */
+  area?: string;
+  status?: ReceivableStatus;
+  min_balance?: string;
+  max_balance?: string;
+  bottles?: 'held' | 'none';
+  /** Nothing paid in this many days (never paid counts too). */
+  no_payment_days?: number;
+  sort?: ReceivableSort;
+}
+
+export interface ReceivableList {
+  count: number;
+  results: Receivable[];
+  summary?: {
+    total_owed: string;
+    total_credit: string;
+    owing_count: number;
+    credit_count: number;
+  };
+}
+
+export interface StatementFilters {
+  start?: string;
+  end?: string;
+  source?: 'shop' | 'plant' | 'manual';
+  /** Money direction: what was billed, or what came in. */
+  kind?: 'charges' | 'payments';
+}
+
+export interface ManualEntryInput {
+  customer_id: number;
+  entry_type: 'opening' | 'adjustment' | 'refund';
+  amount: string;
+  description: string;
+  entry_date?: string;
+  bottles_out?: number;
+  bottles_in?: number;
+  notes?: string;
 }
 
 export interface LedgerEntry {

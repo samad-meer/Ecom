@@ -1,5 +1,6 @@
 import { API_URL } from '../constants/config';
 import { reportError } from './crashReporting';
+import { describeRequest, noteRequestAnswer, noteRequestProblem } from './requestProblems';
 
 /**
  * The API answers in JSON, always. When something standing in front of it
@@ -21,6 +22,12 @@ import { reportError } from './crashReporting';
  * under a failing status. A page under a success status becomes a 503, which
  * the read paths retry and answer from the saved copy, and which the outbox
  * keeps for later.
+ *
+ * Being the one place every request passes, it is also where the app notices
+ * the failures the server never hears of: no answer at all, an answer that
+ * took too long, a web page. Those are noted for the activity log (see
+ * requestProblems.ts), so the office sees them without each screen having to
+ * say so.
  */
 
 type Fetch = typeof fetch;
@@ -49,8 +56,12 @@ const report = (url: string, status: number, title: string, page: string) => {
   });
 };
 
-/** `res` itself when it is a normal API answer; a JSON error in its place when it is a web page. */
-export const asApiAnswer = async (res: Response, url = ''): Promise<Response> => {
+/**
+ * `res` itself when it is a normal API answer; a JSON error in its place when
+ * it is a web page. Given `request` ("POST /auth/login/"), a page is also noted
+ * for the activity log.
+ */
+export const asApiAnswer = async (res: Response, url = '', request = ''): Promise<Response> => {
   const type = (res.headers?.get?.('content-type') || '').toLowerCase();
   if (!type.includes('text/html')) return res;
 
@@ -68,6 +79,12 @@ export const asApiAnswer = async (res: Response, url = ''): Promise<Response> =>
   // and it is the difference between knowing what answered and guessing.
   const named = title.replace(new RegExp(`^${res.status}\\s*[-:]?\\s*`), '');
   const detail = `${what} (HTTP ${res.status}${named ? `: ${named}` : ''})`;
+  if (request) {
+    noteRequestProblem({
+      kind: 'web_page', request, status: res.status,
+      message: `HTTP ${res.status}${named ? ` ${named}` : ''}`,
+    });
+  }
 
   return new Response(JSON.stringify({ detail }), {
     status,
@@ -80,12 +97,58 @@ const urlOf = (input: unknown): string => {
   return String((input as { url?: string } | null)?.url ?? input ?? '');
 };
 
-/** `inner`, with every answer from `apiUrl` passed through asApiAnswer. */
+// The activity log's own reports: a failure to send one is not reported, or
+// a server that is down would be asked to log that it is down, again and again.
+const NOT_WATCHED = '/activities/events/';
+
+// An abort this late is the app giving up on a slow server (its deadlines run
+// from 12 to 30 seconds); an earlier one is a screen cancelling what it no longer
+// needs.
+const SLOW_MS = 10000;
+
+const methodOf = (input: unknown, init?: RequestInit): string | undefined =>
+  init?.method || (input as { method?: string } | null)?.method;
+
+const noteFailure = (error: unknown, request: string, startedAt: number) => {
+  const err = error as { name?: unknown; message?: unknown } | null;
+  const message = String(err?.message ?? error ?? '').slice(0, 200);
+  const waited = Date.now() - startedAt;
+  if (err?.name === 'AbortError' || /abort/i.test(message)) {
+    if (waited >= SLOW_MS) {
+      noteRequestProblem({ kind: 'timeout', request, seconds: Math.round(waited / 1000) });
+    }
+    return;
+  }
+  noteRequestProblem({ kind: 'unreachable', request, message: message || 'No answer' });
+};
+
+/**
+ * `inner`, with every answer from `apiUrl` passed through asApiAnswer, and
+ * every request to it that fails noted for the activity log.
+ */
 export const guardFetch = (inner: Fetch, apiUrl: string): Fetch =>
   (async (input: Parameters<Fetch>[0], init?: Parameters<Fetch>[1]) => {
-    const res = await inner(input, init);
     const url = urlOf(input);
-    return url.startsWith(apiUrl) ? asApiAnswer(res, url) : res;
+    if (!url.startsWith(apiUrl)) return inner(input, init);
+
+    const watched = !url.includes(NOT_WATCHED);
+    const request = watched ? describeRequest(methodOf(input, init), url, apiUrl) : '';
+    const startedAt = Date.now();
+    let res: Response;
+    try {
+      res = await inner(input, init);
+    } catch (error) {
+      if (watched) {
+        try { noteFailure(error, request, startedAt); } catch { /* never in the way */ }
+      }
+      throw error;
+    }
+    const answer = await asApiAnswer(res, url, request);
+    // A page was noted as a problem already, and is no sign the server is back.
+    if (watched && answer === res) {
+      try { noteRequestAnswer(request, answer.status); } catch { /* never in the way */ }
+    }
+    return answer;
   }) as Fetch;
 
 let installed = false;

@@ -9,12 +9,16 @@ initCrashReporting();
 
 // Also into the admin's activity log, which needs no outside service. Written
 // to the phone before the app closes, and sent on the next launch.
-import { installGlobalErrorReporting } from './src/services/activityEvents';
+// And every message box that tells someone a thing failed, from whichever
+// screen shows it.
+import { installAlertReporting, installGlobalErrorReporting } from './src/services/activityEvents';
 
 installGlobalErrorReporting();
+installAlertReporting();
 
 // Before anything can make a request: a web page sent in place of an API
-// answer is turned into an error the screens can show (see apiGuard.ts).
+// answer is turned into an error the screens can show, and requests that get
+// no answer are noted for the activity log (see apiGuard.ts).
 import { installApiGuard } from './src/services/apiGuard';
 
 installApiGuard();
