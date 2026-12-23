@@ -1,9 +1,11 @@
-from datetime import datetime
+from datetime import date, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.models import User
 from django.db.models import Max, Q, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -180,12 +182,92 @@ def _payment_details_payload(cfg, request):
 
 # ─── Receivables ─────────────────────────────────────────────────────────────
 
+RECEIVABLE_STATUSES = ('owing', 'credit', 'settled', 'all')
+RECEIVABLE_SORTS = ('balance_desc', 'balance_asc', 'name', 'last_payment', 'bottles_desc', 'code')
+
+
+def _query_decimal(raw):
+    """A money bound from the query string, or None when blank or not a number."""
+    if raw in (None, ''):
+        return None
+    try:
+        return Decimal(str(raw).replace(',', ''))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _query_int(raw):
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return value if value >= 0 else None
+
+
+def _customer_q(text):
+    """Who the customer is: name, username, phone or account code."""
+    return (
+        Q(user__username__icontains=text)
+        | Q(user__first_name__icontains=text)
+        | Q(user__last_name__icontains=text)
+        | Q(phone_number__icontains=text)
+        | Q(customer_code__icontains=text)
+    )
+
+
+def _address_q(text):
+    """Where the customer lives: the profile address or any saved address."""
+    return (
+        Q(address__icontains=text)
+        | Q(house_number__icontains=text)
+        | Q(block__icontains=text)
+        | Q(area__icontains=text)
+        | Q(user__addresses__address__icontains=text)
+        | Q(user__addresses__house_number__icontains=text)
+        | Q(user__addresses__block__icontains=text)
+        | Q(user__addresses__area__icontains=text)
+    )
+
+
 @api_view(['GET'])
 @permission_classes([CanViewLedger])
 def receivables(request):
-    """Every customer with a ledger presence, most-owing first."""
-    search = (request.query_params.get('search') or '').strip()
-    only_owing = (request.query_params.get('only_owing') or '').lower() in ('1', 'true', 'yes')
+    """
+    Every customer with their balance, most-owing first, with the filters the
+    office chases money by.
+
+    Query params (all optional, all combinable):
+        customer     name, username, phone or account code
+        address      house, block, area or full address — saved addresses too
+        search       either of the above (kept for builds already installed)
+        area         one area, matched exactly (case ignored)
+        status       owing | credit | settled | all   (only_owing=true = owing)
+        min_balance  owed amount at least this much
+        max_balance  owed amount at most this much
+        bottles      held | none
+        no_payment_days  nothing paid in this many days (or never paid)
+        sort         balance_desc | balance_asc | name | last_payment | bottles_desc | code
+
+    `summary` totals every matching customer, not just the returned page.
+    """
+    params = request.query_params
+    search = (params.get('search') or '').strip()
+    customer_text = (params.get('customer') or '').strip()
+    address_text = (params.get('address') or '').strip()
+    area = (params.get('area') or '').strip()
+
+    status_filter = (params.get('status') or '').strip().lower()
+    if status_filter not in RECEIVABLE_STATUSES:
+        only_owing = (params.get('only_owing') or '').lower() in ('1', 'true', 'yes')
+        status_filter = 'owing' if only_owing else 'all'
+
+    min_balance = _query_decimal(params.get('min_balance'))
+    max_balance = _query_decimal(params.get('max_balance'))
+    bottles_filter = (params.get('bottles') or '').strip().lower()
+    no_payment_days = _query_int(params.get('no_payment_days'))
+    sort = (params.get('sort') or '').strip().lower()
+    if sort not in RECEIVABLE_SORTS:
+        sort = 'balance_desc'
 
     totals = {
         row['customer_id']: row
@@ -199,14 +281,17 @@ def receivables(request):
         .select_related('user')
     )
     if search:
-        profiles = profiles.filter(
-            Q(user__username__icontains=search)
-            | Q(user__first_name__icontains=search)
-            | Q(user__last_name__icontains=search)
-            | Q(phone_number__icontains=search)
-            | Q(address__icontains=search)
-            | Q(customer_code__icontains=search)
-        )
+        profiles = profiles.filter(_customer_q(search) | _address_q(search))
+    if customer_text:
+        profiles = profiles.filter(_customer_q(customer_text))
+    if address_text:
+        profiles = profiles.filter(_address_q(address_text))
+    if area:
+        profiles = profiles.filter(Q(area__iexact=area) | Q(user__addresses__area__iexact=area))
+    # The address joins can match one customer through several saved
+    # addresses; each customer must still appear once.
+    if search or address_text or area:
+        profiles = profiles.distinct()
 
     # Last-activity dates for everyone in two queries rather than two per row.
     last_entry_dates = {
@@ -220,12 +305,35 @@ def receivables(request):
         .values('customer_id').annotate(last=Max('entry_date'))
     }
 
+    paid_before = (
+        timezone.localdate() - timedelta(days=no_payment_days)
+        if no_payment_days is not None else None
+    )
+
     rows = []
     for profile in profiles:
         agg = totals.get(profile.user_id)
         balance = -(agg['amount'] if agg else 0)
-        if only_owing and balance <= 0:
+        bottles_held = int((agg['out'] or 0) - (agg['inn'] or 0)) if agg else 0
+        last_payment = last_payment_dates.get(profile.user_id)
+
+        if status_filter == 'owing' and balance <= 0:
             continue
+        if status_filter == 'credit' and balance >= 0:
+            continue
+        if status_filter == 'settled' and balance != 0:
+            continue
+        if min_balance is not None and balance < min_balance:
+            continue
+        if max_balance is not None and balance > max_balance:
+            continue
+        if bottles_filter == 'held' and bottles_held <= 0:
+            continue
+        if bottles_filter == 'none' and bottles_held != 0:
+            continue
+        if paid_before is not None and last_payment and last_payment > paid_before:
+            continue
+
         rows.append({
             'id': profile.user_id,
             'username': profile.user.username,
@@ -233,20 +341,48 @@ def receivables(request):
             'customer_code': profile.customer_code,
             'phone': profile.phone_number,
             'address': profile.address,
+            'area': profile.area,
             'balance': balance,
-            'bottles_held': int((agg['out'] or 0) - (agg['inn'] or 0)) if agg else 0,
+            'bottles_held': bottles_held,
             'last_entry_date': last_entry_dates.get(profile.user_id),
-            'last_payment_date': last_payment_dates.get(profile.user_id),
+            'last_payment_date': last_payment,
         })
 
-    rows.sort(key=lambda r: r['balance'], reverse=True)
+    _sort_receivables(rows, sort)
+    owed = [r['balance'] for r in rows if r['balance'] > 0]
+    credit = [-r['balance'] for r in rows if r['balance'] < 0]
     page, limit, offset = _paginate(request, rows)
     return Response({
         'count': len(rows),
         'limit': limit,
         'offset': offset,
+        'summary': {
+            'total_owed': sum(owed, Decimal('0')),
+            'total_credit': sum(credit, Decimal('0')),
+            'owing_count': len(owed),
+            'credit_count': len(credit),
+        },
         'results': ReceivableSerializer(page, many=True).data,
     })
+
+
+def _sort_receivables(rows, sort):
+    """Order in place. Ties fall back to name so the list does not shuffle."""
+    by_name = lambda r: (r['name'] or '').lower()  # noqa: E731
+    rows.sort(key=by_name)
+    if sort == 'balance_asc':
+        rows.sort(key=lambda r: r['balance'])
+    elif sort == 'name':
+        pass
+    elif sort == 'last_payment':
+        # Never paid first, then the longest wait — the order you chase in.
+        rows.sort(key=lambda r: (r['last_payment_date'] is not None, r['last_payment_date'] or date.min))
+    elif sort == 'bottles_desc':
+        rows.sort(key=lambda r: r['bottles_held'], reverse=True)
+    elif sort == 'code':
+        rows.sort(key=lambda r: (not r['customer_code'], r['customer_code'] or ''))
+    else:
+        rows.sort(key=lambda r: r['balance'], reverse=True)
 
 
 # ─── Statement ───────────────────────────────────────────────────────────────
@@ -261,6 +397,7 @@ def statement(request, user_id):
         end=_parse_date(request.query_params.get('end')),
         entry_type=request.query_params.get('entry_type') or None,
         source=request.query_params.get('source') or None,
+        kind=request.query_params.get('kind') or None,
     )
     page, limit, offset = _paginate(request, data['rows'])
     profile = UserProfile.objects.filter(user=customer).first()
@@ -538,6 +675,7 @@ def statement_pdf(request, user_id):
         end=_parse_date(request.query_params.get('end')),
         entry_type=request.query_params.get('entry_type') or None,
         source=request.query_params.get('source') or None,
+        kind=request.query_params.get('kind') or None,
     )
     pdf = render_statement(data)
     period = data['period']

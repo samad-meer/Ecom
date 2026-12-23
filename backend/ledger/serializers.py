@@ -194,6 +194,7 @@ class ReceivableSerializer(serializers.Serializer):
     customer_code = serializers.CharField(allow_null=True)
     phone = serializers.CharField(allow_null=True)
     address = serializers.CharField(allow_null=True)
+    area = serializers.CharField(allow_null=True, required=False)
     balance = serializers.DecimalField(max_digits=14, decimal_places=2)
     bottles_held = serializers.IntegerField()
     last_entry_date = serializers.DateField(allow_null=True)

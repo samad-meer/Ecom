@@ -27,6 +27,7 @@ from accounts.permissions import (
     user_can_view_customer_history,
 )
 from activities.service import log as activity_log
+from activities.mixins import LoggedWritesMixin
 
 
 def with_order_items(qs):
@@ -652,7 +653,12 @@ class IsStaff(permissions.BasePermission):
         return bool(request.user and request.user.is_authenticated and request.user.is_staff)
 
 
-class AdminDeliveryStatusListCreateView(generics.ListCreateAPIView):
+class _DeliveryStatusLog(LoggedWritesMixin):
+    log_noun = 'Delivery Status'
+    watched_fields = ('name', 'is_active', 'order', 'color')
+
+
+class AdminDeliveryStatusListCreateView(_DeliveryStatusLog, generics.ListCreateAPIView):
     """Staff-managed delivery statuses — includes retired ones.
 
     Separate from `delivery_status_list` above, which riders read: that one is
@@ -664,7 +670,7 @@ class AdminDeliveryStatusListCreateView(generics.ListCreateAPIView):
     pagination_class = None
 
 
-class AdminDeliveryStatusDetailView(generics.RetrieveUpdateDestroyAPIView):
+class AdminDeliveryStatusDetailView(_DeliveryStatusLog, generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsStaff]
     serializer_class = AdminDeliveryStatusSerializer
     queryset = DeliveryStatus.objects.all()

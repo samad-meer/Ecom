@@ -448,8 +448,10 @@ class PeopleTests(MonitoringTestBase):
         self.assertEqual(riders['count'], 1)
         by_phone = self.admin_client.get(PEOPLE_URL, {'q': '0300123'}).data
         self.assertEqual([p['username'] for p in by_phone['results']], ['cust'])
-        yesterday = (timezone.localdate() - timedelta(days=1)).isoformat()
-        old = self.admin_client.get(PEOPLE_URL, {'date_from': yesterday, 'date_to': yesterday}).data
+        # Three days back: everyone here was seen within the last two hours,
+        # which is yesterday when the suite runs just after midnight.
+        quiet_day = (timezone.localdate() - timedelta(days=3)).isoformat()
+        old = self.admin_client.get(PEOPLE_URL, {'date_from': quiet_day, 'date_to': quiet_day}).data
         self.assertEqual(old['count'], 0)
 
     def test_only_admins(self):
@@ -520,3 +522,158 @@ class CartInsightTests(MonitoringTestBase):
         self.assertIsNone(first['last_order_at'])
         # Only what was added after the last order counts as the cart.
         self.assertEqual((second['name'], second['products']), ('returning', ['19L Refill']))
+
+
+class ScreenAndConnectionTests(MonitoringTestBase):
+    def post(self, events, user=None, **extra):
+        return self.client_for(user).post(EVENTS_URL, {'events': events, **extra}, format='json')
+
+    def test_screens_opened(self):
+        self.post([
+            {'type': 'screen_view', 'screen': 'Cart', 'from': 'ProductDetail'},
+            {'type': 'screen_view', 'screen': ''},  # nothing to record
+        ], self.customer)
+        row = ActivityLog.objects.get()
+        self.assertEqual((row.category, row.action, row.target_label), ('screen', 'Opened Screen', 'Cart'))
+        self.assertEqual(row.details, {'from': 'ProductDetail'})
+
+    def test_failures_that_never_reached_the_server(self):
+        res = self.post([
+            {'type': 'network', 'kind': 'offline', 'seconds': 720, 'failed': 4, 'screen': 'Orders'},
+            {'type': 'network', 'kind': 'unreachable', 'request': 'POST /auth/login/',
+             'message': 'Network request failed', 'screen': 'Login'},
+            {'type': 'network', 'kind': 'timeout', 'request': 'GET /orders/', 'seconds': 25},
+            {'type': 'network', 'kind': 'teleport'},  # unknown: skipped
+        ], app={'version': '1.1.0', 'platform': 'android'})
+        self.assertEqual(res.data, {'accepted': 3})
+        rows = {r.action: r for r in ActivityLog.objects.filter(category='network')}
+        offline = rows['No Internet']
+        self.assertEqual(offline.target_label, '12 min without internet')
+        self.assertEqual((offline.details['seconds'], offline.details['failed_requests']), (720, 4))
+        login = rows['Could Not Reach Server']
+        self.assertEqual((login.target_label, login.actor_role), ('POST /auth/login/', 'guest'))
+        self.assertEqual(login.details['error'], 'Network request failed')
+        self.assertEqual(login.details['version'], '1.1.0')
+        self.assertEqual(rows['Server Too Slow'].details['seconds'], 25)
+
+    def test_errors_the_person_was_shown(self):
+        self.post([
+            {'type': 'error', 'kind': 'alert', 'message': 'Login Failed: The server is busy (HTTP 503)',
+             'screen': 'Login', 'request': 'POST /auth/login/', 'status': 503, 'trail': ['Home', 'Login']},
+            {'type': 'error', 'kind': 'web_page', 'message': '503 Service Unavailable',
+             'request': 'POST /auth/login/', 'status': 503},
+        ], self.customer)
+        shown = ActivityLog.objects.get(action='Error Shown')
+        self.assertEqual(shown.details['shown_as'], 'message box')
+        self.assertEqual((shown.details['request'], shown.details['status']), ('POST /auth/login/', 503))
+        self.assertEqual(shown.details['trail'], 'Home → Login')
+        page = ActivityLog.objects.get(action='Server Sent a Web Page')
+        self.assertEqual(page.category, 'error')
+
+    def test_screen_visits_stay_out_of_all_unless_one_person_is_shown(self):
+        log(self.customer, 'screen', 'Opened Screen', target_label='Home')
+        log(self.customer, 'order', 'Order Placed', target_label='Order #1')
+        admin = self.client_for(self.admin, WEB_AGENT)
+
+        everything = admin.get(LIST_URL).data
+        self.assertEqual([r['action'] for r in everything['results']], ['Order Placed'])
+        self.assertEqual(everything['total_all'], 1)
+        self.assertEqual(everything['counts']['screen'], 1)  # its own tab still counts it
+
+        screens = admin.get(LIST_URL, {'category': 'screen'}).data
+        self.assertEqual(screens['count'], 1)
+
+        one_person = admin.get(LIST_URL, {'actor_id': self.customer.pk}).data
+        self.assertEqual(one_person['count'], 2)
+
+        csv_lines = admin.get(EXPORT_URL).content.decode('utf-8').splitlines()
+        self.assertEqual(len(csv_lines), 2)  # header + the order
+
+    def test_funnel_screens_and_connection_insights(self):
+        other = make_user('other')
+        for user in (self.customer, other):
+            log(user, 'screen', 'Opened Screen', target_label='Home')
+            log(user, 'shopping', 'Viewed Product', target_label='19L Refill')
+        log(self.customer, 'shopping', 'Added To Cart', target_label='19L Refill')
+        log(self.customer, 'screen', 'Opened Screen', target_label='/cart')
+        log(self.customer, 'screen', 'Opened Screen', target_label='Checkout')
+        log(self.customer, 'order', 'Order Placed', target_label='Order #1')
+        log(self.rider, 'network', 'No Internet', target_label='3 min without internet')
+        log(self.customer, 'network', 'Could Not Reach Server', target_label='GET /orders/',
+            details={'request': 'GET /orders/'})
+
+        data = self.client_for(self.admin, WEB_AGENT).get(INSIGHTS_URL).data
+        self.assertEqual([(s['step'], s['people']) for s in data['funnel']], [
+            ('Opened the shop', 2), ('Looked at a product', 2), ('Added to cart', 1),
+            ('Opened the cart', 1), ('Opened checkout', 1), ('Placed an order', 1),
+        ])
+        self.assertEqual(data['top_screens'][0], {'screen': 'Home', 'count': 2, 'people': 2})
+        self.assertEqual(data['connection']['count'], 2)
+        self.assertEqual(data['connection']['people'], 2)
+        self.assertEqual(data['connection']['by_action'], {'No Internet': 1, 'Could Not Reach Server': 1})
+        self.assertEqual(data['connection']['top_requests'], [{'request': 'GET /orders/', 'count': 1}])
+
+
+class SettingsChangesAreLoggedTests(MonitoringTestBase):
+    def setUp(self):
+        super().setUp()
+        self.admin_client = self.client_for(self.admin, WEB_AGENT)
+
+    def actions(self):
+        return list(ActivityLog.objects.order_by('id').values_list('category', 'action', 'details'))
+
+    def test_delivery_areas(self):
+        res = self.admin_client.post('/api/auth/admin/areas/', {'name': 'Johar Town'}, format='json')
+        self.admin_client.patch(f"/api/auth/admin/areas/{res.data['id']}/", {'is_active': False}, format='json')
+        self.admin_client.delete(f"/api/auth/admin/areas/{res.data['id']}/")
+        self.assertEqual(self.actions(), [
+            ('settings', 'Area Added', {}),
+            ('settings', 'Area Updated', {'is_active': 'True → False'}),
+            ('settings', 'Area Deleted', {}),
+        ])
+
+    def test_discount_rates(self):
+        res = self.admin_client.post('/api/auth/admin/discount-categories/', {
+            'name': 'Masjid', 'discount_type': 'fixed', 'discount_value': '10.00',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.data)
+        url = f"/api/auth/admin/discount-categories/{res.data['id']}/"
+        self.admin_client.patch(url, {'discount_value': '15.00'}, format='json')
+        self.admin_client.delete(url)
+        self.assertEqual([a for _, a, _ in self.actions()], [
+            'Discount Category Added', 'Discount Category Updated', 'Discount Category Deleted',
+        ])
+        self.assertEqual(self.actions()[1][2], {'discount_value': '10.00 → 15.00'})
+
+    def test_plant_prices(self):
+        self.admin_client.patch('/api/plant/settings/', {'standard_unit_price': '120.00'}, format='json')
+        self.admin_client.patch('/api/plant/settings/', {'standard_unit_price': '120.00'}, format='json')
+        res = self.admin_client.post('/api/plant/customer-types/', {
+            'name': 'Shop', 'default_price': '100.00',
+        }, format='json')
+        self.admin_client.patch(f"/api/plant/customer-types/{res.data['id']}/", {'default_price': '110.00'}, format='json')
+        self.assertEqual(self.actions(), [
+            ('settings', 'Plant Price Changed', {'standard_unit_price': '0.00 → 120.00'}),
+            ('settings', 'Plant Customer Type Added', {}),
+            ('settings', 'Plant Customer Type Updated', {'default_price': '100.00 → 110.00'}),
+        ])
+
+    def test_language_access_and_delivery_statuses(self):
+        self.admin_client.patch('/api/localization/language-access/', {'urdu_enabled': False}, format='json')
+        self.admin_client.post('/api/orders/admin/delivery-statuses/', {'name': 'Gate Locked'}, format='json')
+        actions = [a for _, a, _ in self.actions()]
+        self.assertEqual(actions, ['Language Access Changed', 'Delivery Status Added'])
+        self.assertEqual(self.actions()[0][2], {'urdu_enabled': 'True → False'})
+
+    def test_complaint_edit(self):
+        from support.models import Complaint
+        complaint = Complaint.objects.create(user=self.customer, subject='Leak', description='Cap leaks')
+        self.admin_client.put(f'/api/support/complaints/{complaint.pk}/', {
+            'subject': 'Bottle leak', 'description': 'Cap leaks',
+        }, format='json')
+        row = ActivityLog.objects.get(action='Complaint Edited')
+        self.assertEqual(row.details['edited'], 'subject')
+
+    def test_catalogue_still_logged_as_products(self):
+        self.admin_client.post('/api/products/', {'name': 'Stand', 'price': '350.00'}, format='json')
+        self.assertEqual(self.actions(), [('product', 'Product Added', {})])

@@ -44,6 +44,16 @@ def _roles(params):
     return [r for r in (params.get('role') or '').split(',') if r]
 
 
+# Rows the "All" tab leaves out: one per screen opened is too many to read
+# through. They have their own tab, and show up in "All" when one person is
+# selected, since then they are that person's path through the app.
+HIDDEN_FROM_ALL = {ActivityLog.CATEGORY_SCREEN}
+
+
+def _hidden_from_all(params):
+    return set() if params.get('actor_id') else HIDDEN_FROM_ALL
+
+
 def _filtered_logs(params):
     """The rows the activity page's filters select, apart from category and
     role (the page counts those separately). Shared with the CSV export so the
@@ -72,7 +82,9 @@ class ActivityLogListView(APIView):
     GET /api/activities/
     Query params:
         category    — order | rider | customer | user | settings | data |
-                      product | shopping | error
+                      product | shopping | error | screen | network
+                      (none: everything but screen visits, unless actor_id
+                      is given)
         role        — who did it: admin | staff | rider | customer | guest
                       (comma-separated for several)
         source      — app | web
@@ -103,7 +115,8 @@ class ActivityLogListView(APIView):
             row['category']: row['n']
             for row in by_role.values('category').annotate(n=Count('id'))
         }
-        by_category = qs.filter(category=category) if category else qs
+        hidden = _hidden_from_all(p)
+        by_category = qs.filter(category=category) if category else qs.exclude(category__in=hidden)
         role_counts = {
             (row['actor_role'] or ActivityLog.ROLE_GUEST): row['n']
             for row in by_category.values('actor_role').annotate(n=Count('id'))
@@ -118,7 +131,7 @@ class ActivityLogListView(APIView):
             'count': total,
             'counts': counts,
             'role_counts': role_counts,
-            'total_all': sum(counts.values()),
+            'total_all': sum(n for c, n in counts.items() if c not in hidden),
             'results': data,
         })
 
@@ -156,6 +169,8 @@ class ActivityExportView(APIView):
         qs = _filtered_logs(p)
         if p.get('category'):
             qs = qs.filter(category=p['category'])
+        else:
+            qs = qs.exclude(category__in=_hidden_from_all(p))
         roles = _roles(p)
         if roles:
             qs = qs.filter(actor_role__in=roles)
@@ -301,7 +316,8 @@ class ActivityInsightsView(APIView):
 
     The questions the log answers most often, already counted: what people
     search for (and find nothing for), which products sell and which get
-    looked at, who has been active, and how many errors people ran into.
+    looked at, who has been active, how many errors people ran into, how far
+    customers get towards an order, and connection trouble.
     """
     permission_classes = [IsStaff]
 
@@ -396,7 +412,69 @@ class ActivityInsightsView(APIView):
                 'top': [{'error': text, 'count': n} for text, n in error_messages.most_common(5)],
             },
             'active_people': active,
+            'funnel': self._funnel(logs),
+            'top_screens': self._top_screens(logs),
+            'connection': self._connection(logs),
         })
+
+    # Screen names for the funnel: the app's screens and the website's pages.
+    SHOP_SCREENS = ('Home', '/', '/products')
+    CART_SCREENS = ('Cart', '/cart')
+    CHECKOUT_SCREENS = ('Checkout', '/checkout')
+
+    def _funnel(self, logs):
+        """How many signed-in customers reached each step towards an order.
+
+        Each step is counted on its own, so a customer who orders from a
+        product page without opening the shop first still counts as ordering.
+        Guests on the website are not counted: without an account there is no
+        telling one visitor from the next.
+        """
+        customers = logs.filter(actor_role=ActivityLog.ROLE_CUSTOMER).exclude(actor=None)
+        screen = customers.filter(category=ActivityLog.CATEGORY_SCREEN)
+
+        def people(qs):
+            return qs.values('actor').distinct().count()
+
+        steps = [
+            ('Opened the shop', screen.filter(target_label__in=self.SHOP_SCREENS)),
+            ('Looked at a product', customers.filter(action='Viewed Product')),
+            ('Added to cart', customers.filter(action='Added To Cart')),
+            ('Opened the cart', screen.filter(target_label__in=self.CART_SCREENS)),
+            ('Opened checkout', screen.filter(target_label__in=self.CHECKOUT_SCREENS)),
+            ('Placed an order', customers.filter(action='Order Placed')),
+        ]
+        return [{'step': name, 'people': people(qs)} for name, qs in steps]
+
+    @staticmethod
+    def _top_screens(logs):
+        rows = (
+            logs.filter(category=ActivityLog.CATEGORY_SCREEN)
+            .values('target_label')
+            .annotate(count=Count('id'), people=Count('actor', distinct=True))
+            .order_by('-count')[:12]
+        )
+        return [{'screen': r['target_label'], 'count': r['count'], 'people': r['people']} for r in rows]
+
+    def _connection(self, logs):
+        """Requests that failed before reaching the server, and how often."""
+        rows = logs.filter(category=ActivityLog.CATEGORY_NETWORK)
+        by_action = {
+            r['action']: r['n']
+            for r in rows.values('action').annotate(n=Count('id')).order_by()
+        }
+        requests = Counter()
+        for label, details in rows.exclude(action='No Internet').values_list(
+            'target_label', 'details',
+        )[:self.MAX_ROWS]:
+            request = details.get('request') if isinstance(details, dict) else ''
+            requests[request or label or 'Unknown'] += 1
+        return {
+            'count': sum(by_action.values()),
+            'people': rows.exclude(actor=None).values('actor').distinct().count(),
+            'by_action': by_action,
+            'top_requests': [{'request': r, 'count': n} for r, n in requests.most_common(5)],
+        }
 
     # A cart counts as left behind once this long has passed since anything
     # was last added to it, with no order since.
@@ -469,6 +547,8 @@ MAX_CLOCK_AHEAD = timedelta(minutes=5)
 # Shopping events are many and only interesting while fresh; errors a little
 # longer, for comparing builds. Pruned at most once an hour.
 SHOPPING_KEEP_DAYS = 90
+SCREEN_KEEP_DAYS = 60
+NETWORK_KEEP_DAYS = 90
 ERROR_KEEP_DAYS = 180
 _last_prune = 0.0
 
@@ -477,6 +557,21 @@ ERROR_ACTIONS = {
     'render': 'Screen Crashed',
     'sync': 'Offline Change Refused',
     'js': 'App Error',
+    # A failure the person was told about: a message box, an error in place
+    # of a screen's content, a pop-up on the website.
+    'alert': 'Error Shown',
+    'screen_error': 'Error Shown',
+    'toast': 'Error Shown',
+    # The host answered with its own web page instead of the API: the server
+    # behind it was restarting, over its limits, or not running.
+    'web_page': 'Server Sent a Web Page',
+}
+SHOWN_AS = {'alert': 'message box', 'screen_error': 'on the screen', 'toast': 'pop-up'}
+
+NETWORK_ACTIONS = {
+    'offline': 'No Internet',
+    'unreachable': 'Could Not Reach Server',
+    'timeout': 'Server Too Slow',
 }
 
 
@@ -506,6 +601,14 @@ def _prune_old_events():
         category=ActivityLog.CATEGORY_ERROR,
         timestamp__lt=cutoff - timedelta(days=ERROR_KEEP_DAYS),
     ).delete()
+    ActivityLog.objects.filter(
+        category=ActivityLog.CATEGORY_SCREEN,
+        timestamp__lt=cutoff - timedelta(days=SCREEN_KEEP_DAYS),
+    ).delete()
+    ActivityLog.objects.filter(
+        category=ActivityLog.CATEGORY_NETWORK,
+        timestamp__lt=cutoff - timedelta(days=NETWORK_KEEP_DAYS),
+    ).delete()
 
 
 class ClientEventView(APIView):
@@ -519,8 +622,15 @@ class ClientEventView(APIView):
         search        query, results        → Shopping / Searched
         product_view  product_id            → Shopping / Viewed Product
         add_to_cart   product_id, quantity  → Shopping / Added To Cart
+        screen_view   screen, from          → Screen Visit / Opened Screen
         error         message, kind, screen, trail (the screens before, oldest
-                      first), stack, fatal  → Error / App Crashed, Screen Crashed, …
+                      first), request, status, stack, fatal
+                                            → Error / App Crashed, Screen Crashed,
+                                              Error Shown, Server Sent a Web Page, …
+        network       kind (offline | unreachable | timeout), request, screen,
+                      seconds, failed, message
+                                            → Connection / No Internet,
+                                              Could Not Reach Server, Server Too Slow
 
     Signed-in or not: a crash on the login screen still counts, and guests
     browse the website shop. Product names come from the database, never from
@@ -613,6 +723,19 @@ class ClientEventView(APIView):
                 'details': details,
             }
 
+        if kind == 'screen_view':
+            screen = _text(event.get('screen'), 60)
+            if not screen:
+                return None
+            came_from = _text(event.get('from'), 60)
+            return {
+                'category': ActivityLog.CATEGORY_SCREEN,
+                'action': 'Opened Screen',
+                'target_type': 'screen',
+                'target_label': screen,
+                'details': {'from': came_from} if came_from else {},
+            }
+
         if kind == 'error':
             error_kind = _text(event.get('kind'), 20)
             fatal = bool(event.get('fatal'))
@@ -620,14 +743,9 @@ class ClientEventView(APIView):
             message = _text(event.get('message'), 500)
             screen = _text(event.get('screen'), 60)
             details = {'message': message or 'No message', **app_info}
-            if screen:
-                details['screen'] = screen
-            # The screens before it, oldest first: how the person got there.
-            trail = event.get('trail')
-            if isinstance(trail, list):
-                steps = [_text(step, 40) for step in trail[-10:] if isinstance(step, str) and step.strip()]
-                if steps:
-                    details['trail'] = ' → '.join(steps)[:400]
+            if error_kind in SHOWN_AS:
+                details['shown_as'] = SHOWN_AS[error_kind]
+            ClientEventView._add_context(event, details, screen)
             stack = _text(event.get('stack'), 3000)
             if stack:
                 details['stack'] = stack
@@ -639,4 +757,52 @@ class ClientEventView(APIView):
                 'details': details,
             }
 
+        if kind == 'network':
+            action = NETWORK_ACTIONS.get(_text(event.get('kind'), 20))
+            if action is None:
+                return None
+            screen = _text(event.get('screen'), 60)
+            details = {**app_info}
+            message = _text(event.get('message'), 200)
+            if message:
+                details['error'] = message
+            seconds = _int(event.get('seconds'))
+            if seconds is not None:
+                details['seconds'] = max(seconds, 0)
+            failed = _int(event.get('failed'))
+            if failed:
+                details['failed_requests'] = failed
+            ClientEventView._add_context(event, details, screen)
+            if action == NETWORK_ACTIONS['offline']:
+                minutes = max(round((seconds or 0) / 60), 1)
+                label = f'{minutes} min without internet'
+            else:
+                label = details.get('request') or screen
+            return {
+                'category': ActivityLog.CATEGORY_NETWORK,
+                'action': action,
+                'target_type': 'request' if details.get('request') else '',
+                'target_label': label[:250],
+                'details': details,
+            }
+
         return None
+
+    @staticmethod
+    def _add_context(event, details, screen):
+        """Where the person was, how they got there, and what was being asked."""
+        if screen:
+            details['screen'] = screen
+        # The screens before it, oldest first: how the person got there.
+        trail = event.get('trail')
+        if isinstance(trail, list):
+            steps = [_text(step, 40) for step in trail[-10:] if isinstance(step, str) and step.strip()]
+            if steps:
+                details['trail'] = ' → '.join(steps)[:400]
+        # "POST /auth/login/": the address the failure came from.
+        request = _text(event.get('request'), 120)
+        if request:
+            details['request'] = request
+        status = _int(event.get('status'))
+        if status:
+            details['status'] = status

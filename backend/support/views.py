@@ -141,9 +141,15 @@ class AdminComplaintDetailView(APIView):
         if not description:
             return Response({'description': 'Description is required.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        edited = [
+            name for name, new in (('subject', subject), ('description', description))
+            if getattr(complaint, name) != new
+        ]
         complaint.subject = subject
         complaint.description = description
         complaint.save(update_fields=['subject', 'description', 'updated_at'])
+        if edited:
+            _log_complaint(request.user, 'Complaint Edited', complaint, {'edited': ', '.join(edited)})
         return Response(AdminComplaintSerializer(complaint, context={'request': request}).data)
 
     def delete(self, request, pk):

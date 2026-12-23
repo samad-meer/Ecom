@@ -36,7 +36,7 @@ def _totals(qs):
     }
 
 
-def build_statement(customer, *, start=None, end=None, entry_type=None, source=None):
+def build_statement(customer, *, start=None, end=None, entry_type=None, source=None, kind=None):
     """
     Return every figure the statement needs.
 
@@ -80,6 +80,12 @@ def build_statement(customer, *, start=None, end=None, entry_type=None, source=N
     # true balance as at its own date.
     def _matches(row):
         if entry_type and row.entry_type != entry_type:
+            return False
+        # Money direction: 'charges' are what the customer was billed,
+        # 'payments' what came in. Bottle-only rows (amount 0) are neither.
+        if kind == 'charges' and row.amount >= ZERO:
+            return False
+        if kind == 'payments' and row.amount <= ZERO:
             return False
         if source == 'shop':
             return row.order_id is not None

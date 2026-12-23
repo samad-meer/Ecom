@@ -22,6 +22,14 @@ class ActivityLog(models.Model):
     # Crashes and errors a person ran into: app crashes, server errors, offline
     # changes the server refused.
     CATEGORY_ERROR = 'error'
+    # Screens and pages people opened, for following how far they get (shop,
+    # product, cart, checkout). Many rows and individually dull, so the "All"
+    # list leaves them out unless one person is being looked at.
+    CATEGORY_SCREEN = 'screen'
+    # Requests that never reached the server, or reached it too slowly: no
+    # signal, server unreachable, timed out. Reported by the app and website
+    # once the connection is back, since the server never saw them.
+    CATEGORY_NETWORK = 'network'
 
     CATEGORIES = [
         (CATEGORY_ORDER, 'Order'),
@@ -33,6 +41,8 @@ class ActivityLog(models.Model):
         (CATEGORY_PRODUCT, 'Product'),
         (CATEGORY_SHOPPING, 'Shopping'),
         (CATEGORY_ERROR, 'Error'),
+        (CATEGORY_SCREEN, 'Screen Visit'),
+        (CATEGORY_NETWORK, 'Connection'),
     ]
 
     # Who the actor was when they did it. Stored rather than looked up, so the

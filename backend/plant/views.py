@@ -14,6 +14,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import user_can_override_discount
 from activities.service import log as activity_log
+from activities.mixins import LoggedWritesMixin
 
 from .models import DeliveryRecord, CustomerType, BottleType, PlantSettings
 from .serializers import (
@@ -169,12 +170,17 @@ class _TypeViewSetMixin:
         return [IsPlantAdmin()]
 
 
-class CustomerTypeViewSet(_TypeViewSetMixin, viewsets.ModelViewSet):
+class CustomerTypeViewSet(_TypeViewSetMixin, LoggedWritesMixin, viewsets.ModelViewSet):
+    # A type carries the default price, so its changes are price changes.
+    log_noun = 'Plant Customer Type'
+    watched_fields = ('name', 'default_price', 'is_active')
     serializer_class = CustomerTypeSerializer
     queryset = CustomerType.objects.all()
 
 
-class BottleTypeViewSet(_TypeViewSetMixin, viewsets.ModelViewSet):
+class BottleTypeViewSet(_TypeViewSetMixin, LoggedWritesMixin, viewsets.ModelViewSet):
+    log_noun = 'Plant Bottle Type'
+    watched_fields = ('name', 'default_price', 'is_active')
     serializer_class = BottleTypeSerializer
     queryset = BottleType.objects.all()
 
@@ -254,8 +260,16 @@ def plant_settings(request):
             )
         price = request.data.get('standard_unit_price')
         if price is not None:
+            before = obj.standard_unit_price
             obj.standard_unit_price = price
             obj.save()
+            obj.refresh_from_db()
+            if obj.standard_unit_price != before:
+                activity_log(
+                    user, 'settings', 'Plant Price Changed',
+                    target_type='plant_settings', target_label='Standard bottle price',
+                    details={'standard_unit_price': f'{before:.2f} → {obj.standard_unit_price:.2f}'},
+                )
     return Response({'standard_unit_price': obj.standard_unit_price})
 
 

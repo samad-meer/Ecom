@@ -44,6 +44,7 @@ from .models import (
     CUSTOMER_PIN_FIELDS,
 )
 from activities.service import log as activity_log
+from activities.mixins import LoggedWritesMixin
 
 
 class IsStaff(BasePermission):
@@ -67,7 +68,12 @@ class AreaListView(generics.ListAPIView):
         return Area.objects.filter(is_active=True)
 
 
-class AdminAreaListCreateView(generics.ListCreateAPIView):
+class _AreaLog(LoggedWritesMixin):
+    log_noun = 'Area'
+    watched_fields = ('name', 'is_active', 'order')
+
+
+class AdminAreaListCreateView(_AreaLog, generics.ListCreateAPIView):
     """Staff-managed area list — includes inactive ones."""
     permission_classes = (IsStaff,)
     serializer_class = AreaSerializer
@@ -75,7 +81,7 @@ class AdminAreaListCreateView(generics.ListCreateAPIView):
     pagination_class = None
 
 
-class AdminAreaDetailView(generics.RetrieveUpdateDestroyAPIView):
+class AdminAreaDetailView(_AreaLog, generics.RetrieveUpdateDestroyAPIView):
     permission_classes = (IsStaff,)
     serializer_class = AreaSerializer
     queryset = Area.objects.all()
@@ -83,7 +89,13 @@ class AdminAreaDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 # ─── Customer discount categories (staff-only, no public counterpart) ─────────
 
-class AdminDiscountCategoryListCreateView(generics.ListCreateAPIView):
+class _DiscountCategoryLog(LoggedWritesMixin):
+    # Discount tiers move money: who changed a rate, and from what, matters.
+    log_noun = 'Discount Category'
+    watched_fields = ('name', 'discount_type', 'discount_value', 'is_active')
+
+
+class AdminDiscountCategoryListCreateView(_DiscountCategoryLog, generics.ListCreateAPIView):
     """Staff-managed discount tiers. Deliberately has NO customer-facing list."""
     permission_classes = (IsStaff,)
     serializer_class = DiscountCategorySerializer
@@ -91,13 +103,14 @@ class AdminDiscountCategoryListCreateView(generics.ListCreateAPIView):
     pagination_class = None
 
 
-class AdminDiscountCategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
+class AdminDiscountCategoryDetailView(_DiscountCategoryLog, generics.RetrieveUpdateDestroyAPIView):
     permission_classes = (IsStaff,)
     serializer_class = DiscountCategorySerializer
     queryset = DiscountCategory.objects.all()
 
     def destroy(self, request, *args, **kwargs):
         instance = self.get_object()
+        pk = instance.pk
         try:
             instance.delete()
         except ProtectedError:
@@ -110,6 +123,7 @@ class AdminDiscountCategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
                            'deactivate the category instead.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        self._log('Deleted', instance, pk=pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -432,13 +446,19 @@ class AdminStaffDocumentView(APIView):
         profile = get_object_or_404(
             UserProfile, pk=pk, user_type__in=['staff', 'delivery_boy']
         )
-        updated = False
+        updated = []
         for field in self.ALLOWED_FIELDS:
             if field in request.FILES:
                 setattr(profile, field, request.FILES[field])
-                updated = True
+                updated.append(field)
         if updated:
             profile.save()
+            activity_log(
+                request.user, 'user', 'Staff Documents Uploaded',
+                target_type='staff', target_id=profile.user_id,
+                target_label=profile.user.get_full_name() or profile.user.username,
+                details={'documents': ', '.join(sorted(f.replace('_', ' ') for f in updated))},
+            )
         return Response(StaffProfileSerializer(profile, context={'request': request}).data)
 
 
@@ -1417,8 +1437,17 @@ class AdminMobileProfileConfigView(APIView):
             current[field_key].update({
                 k: v for k, v in new_vals.items() if k in ('visible', 'editable')
             })
+        before = dict(obj.fields_config)
         obj.fields_config = current
         obj.save()
+        changed = sorted(k for k in current if current.get(k) != before.get(k))
+        if changed:
+            activity_log(
+                request.user, 'settings', 'App Profile Fields Changed',
+                target_type='mobile_profile_config',
+                target_label={'delivery_boy': 'Rider profile', 'staff': 'Staff profile'}[user_type],
+                details={'fields': ', '.join(changed)},
+            )
         return Response({'user_type': user_type, 'fields': obj.get_config()})
 
 

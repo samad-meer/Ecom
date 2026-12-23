@@ -3,6 +3,9 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 
+from activities.mixins import changes
+from activities.service import log as activity_log
+
 from .models import Translation, LanguageAccessSetting
 from .serializers import TranslationSerializer, LanguageAccessSettingSerializer
 
@@ -24,9 +27,18 @@ def language_access_view(request):
 
     obj = LanguageAccessSetting.load()
     if request.method == 'PATCH':
+        fields = ('urdu_enabled', 'allowed_user_types')
+        before = {f: getattr(obj, f) for f in fields}
         serializer = LanguageAccessSettingSerializer(obj, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
+        changed = changes(before, obj, fields)
+        if changed:
+            activity_log(
+                request.user, 'settings', 'Language Access Changed',
+                target_type='language_access', target_label='Urdu language access',
+                details=changed,
+            )
         return Response(serializer.data)
 
     return Response(LanguageAccessSettingSerializer(obj).data)
